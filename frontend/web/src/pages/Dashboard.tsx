@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, type Me } from "../services/api";
+import Documents from "./Documents";
 
 export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Promise<void> }) {
   const [error, setError] = useState("");
@@ -43,7 +44,7 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
           <>
             <h1>{active.name}</h1>
             <p>Your role: {active.role}</p>
-            <p>No documents yet. Invoice upload arrives in the next release.</p>
+            <Documents key={active.id} canUpload={active.role !== "approver"} />
           </>
         ) : (
           <p>Choose an organization to continue.</p>

@@ -18,14 +18,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      // The browser sets the multipart boundary for FormData itself.
+      headers: body === undefined || body instanceof FormData ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "Could not reach the server.");
   }
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
+  // A fully rejected upload is a 422 that still lists a reason per file.
+  if (response.status === 422 && Array.isArray(data?.rejected)) return data as T;
   if (!response.ok) {
     // FastAPI sends a string for our errors and a list for invalid input.
     const detail = data?.detail;
@@ -44,4 +47,36 @@ export const api = {
     request<unknown>("POST", "/auth/register", input),
   logout: () => request<void>("POST", "/auth/logout"),
   switchOrganization: (tenant_id: string) => request<void>("PUT", "/session/tenant", { tenant_id }),
+};
+
+export type DocumentRow = {
+  id: string;
+  filename: string;
+  status: string;
+  page_count: number | null;
+  error: string | null;
+  created_at: string;
+};
+export type Job = { id: string; status: string; attempts: number; error: string | null; created_at: string };
+export type Item = {
+  line_number: number;
+  description: string | null;
+  quantity: string | null;
+  unit_price: string | null;
+  line_total: string | null;
+};
+export type Invoice = { items: Item[] } & Record<string, unknown>;
+export type DocumentDetail = { document: DocumentRow; jobs: Job[]; invoice: Invoice | null };
+export type UploadResult = { documents: DocumentRow[]; rejected: { filename: string; reason: string }[] };
+
+export const documentsApi = {
+  list: () => request<DocumentRow[]>("GET", "/documents"),
+  get: (id: string) => request<DocumentDetail>("GET", `/documents/${id}`),
+  fileLink: (id: string) => request<{ url: string }>("GET", `/documents/${id}/file`),
+  retry: (id: string) => request<void>("POST", `/documents/${id}/retry`),
+  upload: (files: File[]) => {
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    return request<UploadResult>("POST", "/documents", form);
+  },
 };
