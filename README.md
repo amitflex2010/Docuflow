@@ -25,6 +25,29 @@ Open http://localhost:5190 and create an organization.
 All ports are bound to this machine only. `.env.example` holds development
 passwords; change them, and set `COOKIE_SECURE=true`, anywhere else.
 
+## Invoice processing
+
+Upload PDF, PNG or JPEG files (up to 10 MB and 20 pages each, 20 at a time). The
+`worker` service reads the PDF's own text, uses Tesseract (English) for pages
+without it, and asks OpenAI for the fields.
+
+Put your key in `.env` (never in `.env.example`, which git tracks) and restart:
+
+    OPENAI_API_KEY=your-key
+    OPENAI_MODEL=gpt-6-luna
+
+    docker compose up -d worker
+
+Without a key, documents are read and then wait; use "Process again" afterwards.
+
+**What leaves your machine:** the text of each uploaded document is sent to
+OpenAI with response storage turned off. Files and page images are not sent.
+Get permission before processing a customer's documents, check OpenAI's data
+terms, and set a spending limit on the account. There are no usage limits in the
+app yet.
+
+Extracted values are not checked yet. Compare them with the original.
+
 ## Test
 
     docker compose run --rm test
@@ -53,8 +76,8 @@ rebuild with `docker compose build` (for web packages also run
 
 ## Not built yet
 
-Document upload, OCR, extraction, validation, review, export, automation, MCP
-and billing. Invitations and password recovery need email and are deferred, so
+Validation, duplicate detection, review and correction, export, automation, MCP,
+billing and malware scanning of uploads. Invitations and password recovery need email and are deferred, so
 each account currently sees only organizations it created. API rate limiting
 (including on sign-in) is not in place; do not expose this to the internet.
 
