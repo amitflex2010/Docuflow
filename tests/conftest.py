@@ -1,0 +1,68 @@
+import os
+import uuid
+
+# Point the application at the test database before anything imports settings.
+os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+os.environ["OWNER_DATABASE_URL"] = os.environ["TEST_OWNER_DATABASE_URL"]
+os.environ["COOKIE_SECURE"] = "false"
+os.environ["ALLOWED_ORIGINS"] = "http://localhost:5190"
+# Signed URLs must be reachable from inside the test container.
+os.environ["S3_PUBLIC_ENDPOINT"] = os.environ["S3_ENDPOINT"]
+os.environ["S3_BUCKET"] = "docuflow-test"
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, text
+
+from app.core.config import settings
+
+TABLES = "audit_logs, sessions, tenant_users, users, tenants"
+
+
+@pytest.fixture(scope="session")
+def alembic_config():
+    return Config("/srv/alembic.ini")
+
+
+@pytest.fixture(scope="session")
+def owner_engine():
+    engine = create_engine(settings.owner_database_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def migrated(alembic_config):
+    command.upgrade(alembic_config, "head")
+
+
+@pytest.fixture(autouse=True)
+def clean_database(request, owner_engine):
+    if "migrated" not in request.fixturenames:
+        yield
+        return
+    request.getfixturevalue("migrated")
+    with owner_engine.begin() as c:
+        c.execute(text(f"TRUNCATE {TABLES}"))
+    yield
+
+
+@pytest.fixture
+def two_tenants(migrated, clean_database):
+    """Tenants A and B, each with one owner and one audit row."""
+    from app.core.db import SessionLocal, set_context
+    from app.models.tables import AuditLog, Tenant, TenantUser, User
+
+    ids = {}
+    for name in ("a", "b"):
+        tenant_id, user_id = uuid.uuid4(), uuid.uuid4()
+        with SessionLocal() as db, db.begin():
+            db.add(Tenant(id=tenant_id, name=f"Tenant {name.upper()}"))
+            db.add(User(id=user_id, email=f"{name}@example.com", password_hash="x", full_name=name))
+            db.flush()
+            set_context(db, tenant_id=tenant_id)
+            db.add(TenantUser(tenant_id=tenant_id, user_id=user_id, role="owner"))
+            db.add(AuditLog(tenant_id=tenant_id, user_id=user_id, action="seed", detail={}))
+        ids[name] = (tenant_id, user_id)
+    return ids
