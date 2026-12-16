@@ -16,8 +16,6 @@ x-api: &api
     context: .
     dockerfile: infrastructure/docker/api.Dockerfile
   image: docuflow-api
-  volumes:
-    - .:/srv
 
 services:
   db:
@@ -58,6 +56,10 @@ services:
 
   migrate:
     <<: *api
+    volumes:
+      - ./backend:/srv/backend
+      - ./database:/srv/database
+      - ./alembic.ini:/srv/alembic.ini
     command: ["alembic", "upgrade", "head"]
     environment:
       <<: *app-env
@@ -68,6 +70,8 @@ services:
 
   api:
     <<: *api
+    volumes:
+      - ./backend:/srv/backend
     environment: *app-env
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/srv/backend", "--no-access-log"]
     ports:
@@ -82,9 +86,33 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  worker:
+    <<: *api
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-B", "--schedule", "/tmp/celerybeat-schedule", "--concurrency", "2", "--loglevel", "info"]
+    volumes:
+      - ./backend:/srv/backend
+    environment:
+      <<: *app-env
+      # Only the worker talks to OpenAI.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      storage:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+
   # Backend tests: docker compose run --rm test
   test:
     <<: *api
+    volumes:
+      - .:/srv
+      # Tests take what they need from the environment, not from the file.
+      - /dev/null:/srv/.env:ro
     profiles: ["test"]
     command: ["pytest", "-q"]
     environment:

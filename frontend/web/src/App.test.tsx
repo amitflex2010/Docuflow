@@ -14,6 +14,7 @@ type Reply = { status: number; body?: unknown };
 /** Stand-in for the API: each "METHOD path" maps to a function returning the reply. */
 function fakeApi(routes: Record<string, () => Reply>) {
   const calls: { key: string; body: unknown }[] = [];
+  routes = { "GET /api/documents": () => ({ status: 200, body: [] }), ...routes };
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
     const key = `${init.method ?? "GET"} ${path}`;
     calls.push({ key, body: init.body ? JSON.parse(init.body as string) : undefined });

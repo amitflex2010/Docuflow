@@ -1,0 +1,21 @@
+import logging
+import uuid
+
+from celery import Celery
+
+from app.core.config import settings
+
+logger = logging.getLogger("docuflow.queue")
+
+celery_app = Celery("docuflow", broker=settings.redis_url)
+celery_app.conf.broker_transport_options = {"socket_connect_timeout": 2, "socket_timeout": 5}
+
+
+def enqueue(tenant_id: uuid.UUID, job_id: uuid.UUID, countdown: int = 0) -> None:
+    """Never raises: a job left in the database is picked up again by the sweeper."""
+    try:
+        celery_app.send_task(
+            "process_document", args=[str(tenant_id), str(job_id)], countdown=countdown, retry=False, ignore_result=True
+        )
+    except Exception:
+        logger.exception("could not queue job", extra={"fields": {"job_id": str(job_id)}})

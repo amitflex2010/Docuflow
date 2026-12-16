@@ -13,3 +13,13 @@ button { cursor: pointer; background: #1f5fbf; border-color: #1f5fbf; color: #ff
 button:disabled { opacity: 0.6; }
 button.link { background: none; border: none; color: #1f5fbf; padding: 0; }
 [role="alert"] { color: #b00020; margin: 0; }
+.upload { grid-template-columns: 1fr auto; align-items: end; }
+.upload small { grid-column: 1 / -1; }
+table { width: 100%; border-collapse: collapse; background: #fff; margin: 1rem 0; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid #d8dee4; }
+article { background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding: 1rem 1.5rem; }
+article a, article > button { margin-right: 1rem; }
+dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.75rem; }
+dt { font-size: 0.8rem; color: #5b6673; }
+dd { margin: 0; }
+p[role="alert"] { white-space: pre-line; }

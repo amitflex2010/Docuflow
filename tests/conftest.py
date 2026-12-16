@@ -6,6 +6,8 @@ os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ["OWNER_DATABASE_URL"] = os.environ["TEST_OWNER_DATABASE_URL"]
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["ALLOWED_ORIGINS"] = "http://localhost:5190"
+# Never share a queue with the development worker.
+os.environ["REDIS_URL"] = "redis://redis:6379/1"
 # Signed URLs must be reachable from inside the test container.
 os.environ["S3_PUBLIC_ENDPOINT"] = os.environ["S3_ENDPOINT"]
 os.environ["S3_BUCKET"] = "docuflow-test"
@@ -17,7 +19,7 @@ from sqlalchemy import create_engine, text
 
 from app.core.config import settings
 
-TABLES = "audit_logs, sessions, tenant_users, users, tenants"
+TABLES = "invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")
@@ -103,3 +105,20 @@ def login(client):
         return client.cookies["docuflow_session"]
 
     return _login
+
+
+@pytest.fixture(autouse=True)
+def enqueued(monkeypatch):
+    """Record jobs instead of sending them to a broker."""
+    from app.core import queue
+
+    jobs = []
+    monkeypatch.setattr(queue, "enqueue", lambda tenant_id, job_id, countdown=0: jobs.append((tenant_id, job_id)))
+    return jobs
+
+
+@pytest.fixture
+def signed_in(register, login):
+    ids = register()
+    login()
+    return ids

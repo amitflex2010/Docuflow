@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     s3_access_key: str
     s3_secret_key: str
     s3_bucket: str = "docuflow-documents"
+    # Given to the worker only.
+    openai_api_key: str = ""
+    openai_model: str = "gpt-6-luna"
     allowed_origins: Annotated[list[str], NoDecode] = ["http://localhost:5190"]
     cookie_secure: bool = True
     session_hours: int = 12
