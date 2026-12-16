@@ -159,3 +159,12 @@ def test_a_job_that_keeps_dying_is_abandoned(queued, run, owner_engine):
     extractor = Fake()
     assert run(extractor) == "failed"
     assert extractor.calls == 0 and state(tenant)[0].status == "failed"
+
+
+def test_a_dead_workers_job_is_taken_over(queued, run, owner_engine):
+    tenant = queued[0]
+    with owner_engine.begin() as c:
+        c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": str(tenant)})
+        c.execute(text("update processing_jobs set status='running', attempts=1, locked_until=now() - interval '1 second'"))
+    assert run(Fake()) == "succeeded"
+    assert state(tenant)[1].attempts == 2 and len(rows(tenant, Invoice)) == 1

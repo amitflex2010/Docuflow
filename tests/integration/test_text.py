@@ -55,3 +55,15 @@ def test_giant_blank_page_does_not_crash():
 
 def test_clean_text_removes_characters_the_database_refuses():
     assert clean_text("a\x00b\ud800c\nd") == "abc\nd"
+
+
+def test_a_text_footer_does_not_hide_a_scanned_invoice():
+    [page] = read_pages(samples.scanned_pdf_with_footer(), "pdf")
+    assert page.source == "ocr"
+    assert "INV-2041" in page.text
+
+
+def test_a_background_picture_keeps_the_exact_embedded_text():
+    [page] = read_pages(samples.letterhead_pdf(), "pdf")
+    assert page.source == "embedded"
+    assert "INV-2041" in page.text

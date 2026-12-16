@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 
 import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
 import pytesseract
 from PIL import Image, ImageOps
 
@@ -44,6 +45,16 @@ def _ocr(picture: Image.Image) -> str:
         raise PermanentError("Reading this page took too long.") from error
 
 
+def _mostly_picture(page) -> bool:
+    """True if one image covers at least half of the page."""
+    width, height = page.get_size()
+    for item in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE]):
+        left, bottom, right, top = item.get_bounds()
+        if (right - left) * (top - bottom) >= width * height / 2:
+            return True
+    return False
+
+
 def _pdf_pages(data: bytes) -> list[Page]:
     try:
         document = pdfium.PdfDocument(data)
@@ -59,10 +70,13 @@ def _pdf_pages(data: bytes) -> list[Page]:
                 page = document[index]
                 text = clean_text(page.get_textpage().get_text_bounded())
                 source = "embedded"
-                if len(text) < MIN_EMBEDDED_CHARS:
+                sparse = len(text) < MIN_EMBEDDED_CHARS
+                if sparse or _mostly_picture(page):
                     picture = page.render(scale=render_scale(*page.get_size())).to_pil()
                     scanned = _ocr(picture)
-                    if len(scanned) > len(text):
+                    # Embedded text is exact, so a text page over a background keeps it unless
+                    # OCR finds far more: then the page is a scan with a small text stamp.
+                    if len(scanned) > len(text) * (1 if sparse else 1.5):
                         text, source = scanned, "ocr"
             except pdfium.PdfiumError as error:
                 raise PermanentError(DAMAGED_PDF) from error

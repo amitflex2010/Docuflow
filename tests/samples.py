@@ -3,6 +3,7 @@ import io
 
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.lib.pdfencrypt import StandardEncryption
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 LINES = [
@@ -42,4 +43,30 @@ def scanned_pdf() -> bytes:
     """A PDF whose page is only a picture, with no text layer."""
     out = io.BytesIO()
     Image.open(io.BytesIO(image())).save(out, "PDF", resolution=100)
+    return out.getvalue()
+
+
+FOOTER = "Scanned with a mobile scanner app - www.example.com"
+
+
+def scanned_pdf_with_footer() -> bytes:
+    """A scan that also carries a line of real text, as scanner apps add."""
+    out = io.BytesIO()
+    doc = canvas.Canvas(out, pagesize=(595, 842))
+    doc.drawImage(ImageReader(io.BytesIO(image())), 0, 120, width=595, height=700)
+    doc.drawString(50, 40, FOOTER)
+    doc.save()
+    return out.getvalue()
+
+
+def letterhead_pdf() -> bytes:
+    """A generated invoice: real text over a full-page background picture."""
+    background = io.BytesIO()
+    Image.new("RGB", (600, 850), (250, 250, 240)).save(background, "PNG")
+    out = io.BytesIO()
+    doc = canvas.Canvas(out, pagesize=(595, 842))
+    doc.drawImage(ImageReader(io.BytesIO(background.getvalue())), 0, 0, width=595, height=842)
+    for number, line in enumerate(LINES):
+        doc.drawString(50, 780 - 20 * number, line)
+    doc.save()
     return out.getvalue()
