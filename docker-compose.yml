@@ -57,6 +57,13 @@ services:
     ports:
       - "127.0.0.1:9010:9000"
 
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     <<: *api
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/srv/backend", "--no-access-log"]
@@ -69,6 +76,8 @@ services:
         condition: service_healthy
       storage:
         condition: service_started
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build:
