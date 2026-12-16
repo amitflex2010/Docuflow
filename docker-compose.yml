@@ -70,6 +70,20 @@ services:
       storage:
         condition: service_started
 
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+    image: docuflow-web
+    volumes:
+      - ./frontend/web:/app
+      - web-modules:/app/node_modules
+    ports:
+      - "127.0.0.1:5190:5190"
+    depends_on:
+      - api
+
 volumes:
   db-data:
   storage-data:
+  web-modules:
