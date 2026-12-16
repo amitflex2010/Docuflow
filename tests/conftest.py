@@ -17,7 +17,7 @@ from sqlalchemy import create_engine, text
 
 from app.core.config import settings
 
-TABLES = "audit_logs, sessions, tenant_users, users, tenants"
+TABLES = "invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")

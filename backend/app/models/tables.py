@@ -1,7 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
-from sqlalchemy import ForeignKey, func
+from sqlalchemy import BigInteger, ForeignKey, Numeric, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import DateTime
@@ -52,3 +53,104 @@ class AuditLog(Base):
     action: Mapped[str]
     detail: Mapped[dict]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+Money = Numeric(18, 2)
+Quantity = Numeric(18, 4)
+
+
+class Document(Base):
+    __tablename__ = "documents"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    uploaded_by: Mapped[uuid.UUID | None]
+    filename: Mapped[str]
+    content_type: Mapped[str]
+    extension: Mapped[str]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    storage_key: Mapped[str]
+    status: Mapped[str]
+    page_count: Mapped[int | None]
+    error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class DocumentPage(Base):
+    __tablename__ = "document_pages"
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    page_number: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str]
+    text: Mapped[str]
+
+
+class ProcessingJob(Base):
+    __tablename__ = "processing_jobs"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    status: Mapped[str]
+    attempts: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str | None]
+    locked_until: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class Extraction(Base):
+    __tablename__ = "extractions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    job_id: Mapped[uuid.UUID]
+    provider: Mapped[str]
+    model: Mapped[str]
+    prompt_version: Mapped[str]
+    duration_ms: Mapped[int]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    raw: Mapped[dict]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    supplier_name: Mapped[str | None]
+    supplier_gstin: Mapped[str | None]
+    supplier_address: Mapped[str | None]
+    supplier_state: Mapped[str | None]
+    buyer_name: Mapped[str | None]
+    buyer_gstin: Mapped[str | None]
+    buyer_address: Mapped[str | None]
+    buyer_state: Mapped[str | None]
+    invoice_number: Mapped[str | None]
+    invoice_date: Mapped[date | None]
+    due_date: Mapped[date | None]
+    po_number: Mapped[str | None]
+    currency: Mapped[str | None]
+    taxable_amount: Mapped[Decimal | None] = mapped_column(Money)
+    discount: Mapped[Decimal | None] = mapped_column(Money)
+    round_off: Mapped[Decimal | None] = mapped_column(Money)
+    cgst: Mapped[Decimal | None] = mapped_column(Money)
+    sgst: Mapped[Decimal | None] = mapped_column(Money)
+    igst: Mapped[Decimal | None] = mapped_column(Money)
+    cess: Mapped[Decimal | None] = mapped_column(Money)
+    total: Mapped[Decimal | None] = mapped_column(Money)
+
+
+class InvoiceItem(Base):
+    __tablename__ = "invoice_items"
+    tenant_id: Mapped[uuid.UUID]
+    invoice_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    line_number: Mapped[int] = mapped_column(primary_key=True)
+    description: Mapped[str | None]
+    hsn_sac: Mapped[str | None]
+    unit: Mapped[str | None]
+    quantity: Mapped[Decimal | None] = mapped_column(Quantity)
+    unit_price: Mapped[Decimal | None] = mapped_column(Quantity)
+    discount: Mapped[Decimal | None] = mapped_column(Money)
+    tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(7, 4))
+    line_total: Mapped[Decimal | None] = mapped_column(Money)
