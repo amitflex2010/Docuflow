@@ -3,8 +3,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import auth, health, tenancy
+from app.api import auth, documents, health, tenancy
 from app.core.logging import configure_logging
+from app.middleware.body_limit import BodyLimit
 from app.middleware.origin import check_origin
 from app.middleware.request_log import log_request
 from app.services.storage import get_storage
@@ -24,8 +25,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="DocuFlow AI", lifespan=lifespan)
 # The last middleware added runs first, so refused requests are logged too.
+app.add_middleware(BodyLimit)
 app.middleware("http")(check_origin)
 app.middleware("http")(log_request)
 app.include_router(auth.router)
 app.include_router(tenancy.router)
 app.include_router(health.router)
+app.include_router(documents.router)
