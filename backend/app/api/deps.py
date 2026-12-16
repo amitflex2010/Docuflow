@@ -36,7 +36,8 @@ def tenant_context(
     tenant_id = session.active_tenant_id
     role = None
     if tenant_id is not None:
-        set_context(db, user_id=session.user_id, tenant_id=tenant_id)
+        # Tenant only: adding the user would also expose their memberships elsewhere.
+        set_context(db, tenant_id=tenant_id)
         role = members.role_of(db, tenant_id, session.user_id)
     if role is None:
         raise HTTPException(403, "You do not have access to an organization. Choose one you belong to.")

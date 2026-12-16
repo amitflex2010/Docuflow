@@ -27,7 +27,7 @@ passwords; change them, and set `COOKIE_SECURE=true`, anywhere else.
 
 ## Test
 
-    docker compose run --rm api pytest -q
+    docker compose run --rm test
     docker compose run --rm --no-deps web npm test
 
 Backend tests use the `docuflow_test` database and leave development data alone.

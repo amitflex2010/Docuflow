@@ -74,8 +74,9 @@ class Storage:
         )
 
     def healthy(self) -> bool:
+        # Also creates a missing bucket, e.g. when storage was not up at startup.
         try:
-            self._internal.head_bucket(Bucket=self.bucket)
+            self.ensure_bucket()
         except (BotoCoreError, ClientError):
             return False
         return True

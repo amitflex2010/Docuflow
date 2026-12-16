@@ -6,7 +6,8 @@ from pydantic_settings import BaseSettings, NoDecode
 
 class Settings(BaseSettings):
     database_url: str
-    owner_database_url: str
+    # Only migrations and tests are given this.
+    owner_database_url: str | None = None
     redis_url: str
     s3_endpoint: str
     s3_public_endpoint: str
