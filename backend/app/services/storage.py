@@ -65,10 +65,17 @@ class Storage:
         self._internal.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
         return key
 
-    def signed_url(self, tenant_id: uuid.UUID, key: str) -> str:
+    def _check_key(self, tenant_id: uuid.UUID, key: str) -> None:
         pattern = rf"documents/{tenant_id}/\d{{4}}/\d{{2}}/[0-9a-f-]{{36}}\.({'|'.join(EXTENSIONS)})"
         if not re.fullmatch(pattern, key):
             raise ForeignKeyError(key)
+
+    def get(self, tenant_id: uuid.UUID, key: str) -> bytes:
+        self._check_key(tenant_id, key)
+        return self._internal.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+
+    def signed_url(self, tenant_id: uuid.UUID, key: str) -> str:
+        self._check_key(tenant_id, key)
         return self._public.generate_presigned_url(
             "get_object", Params={"Bucket": self.bucket, "Key": key}, ExpiresIn=URL_SECONDS
         )
