@@ -22,3 +22,26 @@ class RegisterRequest(BaseModel):
 class RegisterResponse(BaseModel):
     user_id: uuid.UUID
     tenant_id: uuid.UUID
+
+
+class LoginRequest(BaseModel):
+    email: Email
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UserOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    full_name: str
+
+
+class OrganizationOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    role: str
+
+
+class MeResponse(BaseModel):
+    user: UserOut
+    active_tenant_id: uuid.UUID | None
+    organizations: list[OrganizationOut]

@@ -1,10 +1,11 @@
 import uuid
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db import set_context
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.models.tables import AuditLog, Tenant, TenantUser, User
 
 
@@ -36,3 +37,24 @@ def register(db: Session, email: str, password: str, full_name: str, organizatio
         db.rollback()
         raise EmailTaken from error
     return user, create_organization(db, user.id, organization_name)
+
+
+_DUMMY_HASH = hash_password("no-such-account")
+
+
+def authenticate(db: Session, email: str, password: str) -> User | None:
+    user = db.scalar(select(User).where(User.email == email))
+    # Verify even for unknown emails so response time does not reveal accounts.
+    ok = verify_password(user.password_hash if user else _DUMMY_HASH, password)
+    return user if user and ok else None
+
+
+def organizations_for(db: Session, user_id: uuid.UUID) -> list[tuple[Tenant, str]]:
+    set_context(db, user_id=user_id)
+    rows = db.execute(
+        select(Tenant, TenantUser.role)
+        .join(TenantUser, TenantUser.tenant_id == Tenant.id)
+        .where(TenantUser.user_id == user_id)
+        .order_by(TenantUser.created_at, Tenant.name)
+    )
+    return [(tenant, role) for tenant, role in rows]

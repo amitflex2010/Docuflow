@@ -1,15 +1,7 @@
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.core.security import verify_password
-from app.main import app
-
-
-@pytest.fixture
-def client(migrated, clean_database):
-    with TestClient(app) as c:
-        yield c
 
 
 def payload(**overrides):

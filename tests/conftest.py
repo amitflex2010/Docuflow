@@ -66,3 +66,40 @@ def two_tenants(migrated, clean_database):
             db.add(AuditLog(tenant_id=tenant_id, user_id=user_id, action="seed", detail={}))
         ids[name] = (tenant_id, user_id)
     return ids
+
+
+@pytest.fixture
+def client(migrated, clean_database):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture
+def register(client):
+    """Register an organization, then sign out so tests choose who is signed in."""
+
+    def _register(email="a@x.com", organization="Asha Traders", password="correct horse battery"):
+        response = client.post(
+            "/api/auth/register",
+            json={"email": email, "password": password, "full_name": email, "organization_name": organization},
+        )
+        assert response.status_code == 201, response.text
+        client.cookies.clear()
+        return response.json()
+
+    return _register
+
+
+@pytest.fixture
+def login(client):
+    def _login(email="a@x.com", password="correct horse battery"):
+        client.cookies.clear()
+        response = client.post("/api/auth/login", json={"email": email, "password": password})
+        assert response.status_code == 204, response.text
+        return client.cookies["docuflow_session"]
+
+    return _login
