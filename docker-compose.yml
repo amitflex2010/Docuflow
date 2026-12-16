@@ -86,6 +86,26 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  worker:
+    <<: *api
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-B", "--schedule", "/tmp/celerybeat-schedule", "--concurrency", "2", "--loglevel", "info"]
+    volumes:
+      - ./backend:/srv/backend
+    environment:
+      <<: *app-env
+      # Only the worker talks to OpenAI.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      storage:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+
   # Backend tests: docker compose run --rm test
   test:
     <<: *api

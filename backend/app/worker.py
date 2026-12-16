@@ -1,0 +1,46 @@
+"""Celery worker: celery -A app.worker.celery_app worker -B"""
+import uuid
+
+from sqlalchemy import text
+
+from app.core import queue
+from app.core.config import settings
+from app.core.db import SessionLocal
+from app.core.logging import configure_logging
+from app.core.queue import celery_app
+from app.processing.extractor import OpenAIExtractor
+from app.processing.pipeline import process_job
+from app.services.storage import get_storage
+
+configure_logging()
+
+celery_app.conf.update(
+    # A job is acknowledged only when finished, so a dead worker's job is redelivered.
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
+    worker_prefetch_multiplier=1,
+    task_soft_time_limit=540,
+    task_time_limit=600,
+    beat_schedule={"sweep-stale-jobs": {"task": "sweep_stale_jobs", "schedule": 300.0}},
+)
+
+
+@celery_app.task(name="process_document", ignore_result=True)
+def process_document(tenant_id: str, job_id: str) -> None:
+    process_job(
+        uuid.UUID(tenant_id),
+        uuid.UUID(job_id),
+        storage=get_storage(),
+        extractor=OpenAIExtractor(settings.openai_api_key, settings.openai_model),
+        enqueue=queue.enqueue,
+    )
+
+
+@celery_app.task(name="sweep_stale_jobs", ignore_result=True)
+def sweep_stale_jobs() -> int:
+    """Re-queue jobs whose message was lost or whose worker died."""
+    with SessionLocal() as db:
+        stale = db.execute(text("select tenant_id, job_id from stale_jobs()")).all()
+    for tenant_id, job_id in stale:
+        queue.enqueue(tenant_id, job_id)
+    return len(stale)
