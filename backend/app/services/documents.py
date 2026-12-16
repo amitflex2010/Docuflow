@@ -3,9 +3,11 @@ import uuid
 from collections.abc import Iterable
 from datetime import datetime, timezone
 
+from sqlalchemy import select
+
 from app.api.deps import TenantContext
 from app.core import queue
-from app.models.tables import AuditLog, Document, ProcessingJob
+from app.models.tables import AuditLog, Document, Invoice, InvoiceItem, ProcessingJob
 from app.services import files
 from app.services.storage import Storage
 
@@ -56,3 +58,71 @@ def upload(
     for job_id in jobs:
         queue.enqueue(tenant_id, job_id)
     return accepted, rejected
+
+
+class NotRetryable(Exception):
+    pass
+
+
+def _find(context: TenantContext, document_id: uuid.UUID, lock: bool = False) -> Document | None:
+    query = select(Document).where(Document.tenant_id == context.tenant_id, Document.id == document_id)
+    return context.db.scalar(query.with_for_update() if lock else query)
+
+
+def recent(context: TenantContext, limit: int = 100) -> list[Document]:
+    query = select(Document).where(Document.tenant_id == context.tenant_id)
+    return list(context.db.scalars(query.order_by(Document.created_at.desc()).limit(limit)))
+
+
+def detail(context: TenantContext, document_id: uuid.UUID) -> dict | None:
+    document = _find(context, document_id)
+    if document is None:
+        return None
+    db, tenant_id = context.db, context.tenant_id
+    jobs = db.scalars(
+        select(ProcessingJob)
+        .where(ProcessingJob.tenant_id == tenant_id, ProcessingJob.document_id == document_id)
+        .order_by(ProcessingJob.created_at)
+    )
+    invoice = db.scalar(select(Invoice).where(Invoice.tenant_id == tenant_id, Invoice.document_id == document_id))
+    if invoice is not None:
+        items = db.scalars(
+            select(InvoiceItem)
+            .where(InvoiceItem.tenant_id == tenant_id, InvoiceItem.invoice_id == invoice.id)
+            .order_by(InvoiceItem.line_number)
+        )
+        invoice = {c.name: getattr(invoice, c.name) for c in Invoice.__table__.columns} | {"items": list(items)}
+    return {"document": document, "jobs": list(jobs), "invoice": invoice}
+
+
+def file_url(context: TenantContext, storage: Storage, document_id: uuid.UUID) -> str | None:
+    document = _find(context, document_id)
+    if document is None:
+        return None
+    url = storage.signed_url(context.tenant_id, document.storage_key)
+    _audit(context, "document.file_opened", document_id)
+    context.db.commit()
+    return url
+
+
+def retry(context: TenantContext, document_id: uuid.UUID) -> bool:
+    """Queue a failed or waiting document again. False if there is no such document."""
+    document = _find(context, document_id, lock=True)
+    if document is None:
+        return False
+    if document.status not in ("failed", "waiting"):
+        raise NotRetryable
+    job_id = uuid.uuid4()
+    document.status, document.error = "queued", None
+    context.db.add(ProcessingJob(id=job_id, tenant_id=context.tenant_id, document_id=document_id, status="queued"))
+    _audit(context, "document.retried", document_id)
+    context.db.commit()
+    queue.enqueue(context.tenant_id, job_id)
+    return True
+
+
+def _audit(context: TenantContext, action: str, document_id: uuid.UUID) -> None:
+    context.db.add(
+        AuditLog(tenant_id=context.tenant_id, user_id=context.user_id, action=action,
+                 detail={"document_id": str(document_id)})
+    )
