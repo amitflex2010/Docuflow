@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "./App";
@@ -116,7 +116,7 @@ test("settings lists members, sends an invitation and saves organization details
   expect(await screen.findByText("a@x.com")).toBeTruthy();
 
   await user.type(screen.getByLabelText("Invite by email"), "new@x.com");
-  await user.click(screen.getByLabelText("auditor"));
+  await user.click(within(screen.getByRole("group", { name: "Roles" })).getByLabelText("auditor"));
   await user.click(screen.getByRole("button", { name: "Send invitation" }));
   expect(await screen.findByText("Invitation sent.")).toBeTruthy();
   expect(calls.find((c) => c.key === "POST /api/v1/invitations")?.body).toEqual({ email: "new@x.com", roles: ["auditor"] });
