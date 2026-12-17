@@ -520,6 +520,20 @@ class QuoteAttachment(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class RfqClarification(Base):
+    __tablename__ = "rfq_clarifications"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID]
+    question: Mapped[str]
+    asked_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    answer: Mapped[str | None]
+    answered_by: Mapped[uuid.UUID | None]
+    answered_at: Mapped[datetime | None]
+    share_with_all: Mapped[bool] = mapped_column(server_default="false")
+
+
 class QuoteEvent(Base):
     __tablename__ = "quote_events"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

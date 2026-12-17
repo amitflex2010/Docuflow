@@ -161,3 +161,26 @@ QUOTE_CASES = [
     ("0.5", [("3", "33.3333", "0", "5", False)], "100.00", "5.00", "105.50"),
     ("0", [("2.5", "19.99", "2.5", "12", False), ("7", "0.125", "0", "0", False), (None, None, "0", "0", True)], "49.61", "5.85", "55.46"),
 ]
+
+
+PRICED = {"rfq_line_no": 1, "quantity": "100", "unit_code": "KG", "unit_price": "55.50", "discount_pct": "10", "tax_rate": "18"}
+
+
+def quote_body(**over):
+    base = {
+        "valid_until": "2099-01-01", "delivery_days": 14, "warranty_months": 12, "payment_terms": "Net 30",
+        "freight": "50", "notes": "Prices hold for the validity period.", "lines": [PRICED],
+    }
+    return {**base, **over}
+
+
+def url(world, tail=""):
+    return f"/api/v1/portal/rfqs/{world.rfq}/quote{tail}"
+
+
+def save(browser, world, **over):
+    return browser.put(url(world), json=quote_body(**over))
+
+
+def draft_of(view):
+    return next(v for v in view["versions"] if v["status"] == "draft")

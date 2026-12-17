@@ -55,6 +55,20 @@ def reminder_text(buyer: str, number: str, title: str, deadline: str, link: str)
     )
 
 
+def revision_text(buyer: str, number: str, title: str, until: str, link: str) -> tuple[str, str]:
+    return (
+        f"You may revise your quote: {number}",
+        f"{buyer} has allowed you to send or revise your quotation for {number} ({title}) until {until}.\n\n{link}",
+    )
+
+
+def answer_text(buyer: str, number: str, title: str, when: str, link: str) -> tuple[str, str]:
+    return (
+        f"{buyer} answered your question on {number}",
+        f"{buyer} has answered your question about {number} ({title}). Sign in to the portal to read it.\n\n{link}",
+    )
+
+
 def _send_one(tenant_id: uuid.UUID, delivery: dict, compose, sent_kind: str, failed_kind: str) -> None:
     """Make the link, send, and record what happened. The link is committed before it is sent."""
     with SessionLocal() as db:
@@ -83,6 +97,21 @@ def send_invitations(tenant_id: uuid.UUID, deliveries: list[dict]) -> None:
             _send_one(tenant_id, delivery, invitation_text, "email_sent", "email_failed")
         except Exception:
             log.exception("an RFQ invitation could not be prepared")
+
+
+def _notify(tenant_id: uuid.UUID, delivery: dict, compose, sent_kind: str, failed_kind: str) -> None:
+    try:
+        _send_one(tenant_id, delivery, compose, sent_kind, failed_kind)
+    except Exception:
+        log.exception("an RFQ notice could not be prepared")
+
+
+def send_revision_notice(tenant_id: uuid.UUID, delivery: dict) -> None:
+    _notify(tenant_id, delivery, revision_text, "revision_email_sent", "revision_email_failed")
+
+
+def send_answer_notice(tenant_id: uuid.UUID, delivery: dict) -> None:
+    _notify(tenant_id, delivery, answer_text, "answer_email_sent", "answer_email_failed")
 
 
 def send_reminders(window: timedelta = REMINDER_WINDOW) -> int:

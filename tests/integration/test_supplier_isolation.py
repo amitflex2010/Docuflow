@@ -64,6 +64,9 @@ EXPECTED = {
     ("quote_attachments", "SELECT"): {"id", "tenant_id", "version_id", "filename", "content_type", "size_bytes", "storage_key", "created_at"},
     ("quote_attachments", "INSERT"): {"id", "tenant_id", "version_id", "filename", "content_type", "size_bytes", "storage_key"},
     ("quote_events", "INSERT"): {"id", "tenant_id", "quote_id", "version_id", "kind", "detail"},
+    # Who answered stays internal.
+    ("rfq_clarifications", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "question", "asked_at", "answer", "answered_at", "share_with_all"},
+    ("rfq_clarifications", "INSERT"): {"id", "tenant_id", "rfq_id", "supplier_id", "question"},
 }
 # Rows the supplier may delete: only while a draft, enforced by row policy.
 DELETABLE = {"supplier_quote_lines", "quote_attachments"}

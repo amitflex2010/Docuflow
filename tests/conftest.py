@@ -26,7 +26,7 @@ from argon2 import PasswordHasher  # noqa: E402
 
 security._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)
 
-TABLES = "quote_events, quote_attachments, supplier_quote_lines, supplier_quote_versions, supplier_quotes, rfq_attachments, rfq_events, rfq_supplier_invitations, rfq_lines, rfqs, supplier_sessions, supplier_users, comments, approval_tasks, approval_instances, approval_policies, requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
+TABLES = "rfq_clarifications, quote_events, quote_attachments, supplier_quote_lines, supplier_quote_versions, supplier_quotes, rfq_attachments, rfq_events, rfq_supplier_invitations, rfq_lines, rfqs, supplier_sessions, supplier_users, comments, approval_tasks, approval_instances, approval_policies, requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")
@@ -262,3 +262,18 @@ def portal(migrated):
     yield make
     for browser in opened:
         browser.__exit__(None, None, None)
+
+
+@pytest.fixture
+def world(client, team, mailbox, portal):
+    """A published RFQ with two invited suppliers, each signed in to its own portal."""
+    from types import SimpleNamespace
+
+    from helpers import accept, ready, token_for
+
+    rfq, requisition, _ = ready(client, team, suppliers=2)
+    assert client.post(f"/api/v1/rfqs/{rfq['id']}/publish").status_code == 200
+    a, b = portal(), portal()
+    assert accept(a, token_for(mailbox, "s0@x.example")).status_code == 201
+    assert accept(b, token_for(mailbox, "s1@x.example")).status_code == 201
+    return SimpleNamespace(client=client, team=team, rfq=rfq["id"], tenant=team["tenant"], a=a, b=b, mailbox=mailbox)

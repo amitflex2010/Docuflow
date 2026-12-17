@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import get_db, get_supplier_db, set_supplier_context
-from app.schemas import portal as s, quotes as qs
+from app.schemas import clarifications as cs, portal as s, quotes as qs
 from app.schemas.requisitions import AttachmentUpload, FileLink
-from app.services import files, masters, portal, quote_attachments, quotes, supplier_accounts as accounts, throttle
+from app.services import clarifications, files, masters, portal, quote_attachments, quotes, supplier_accounts as accounts, throttle
 from app.services.portal import PortalContext
 from app.services.storage import Storage, get_storage
 
@@ -187,3 +187,13 @@ def remove_quote_file(
     storage: Storage = Depends(get_storage),
 ):
     guarded(lambda: quote_attachments.remove(context, storage, rfq_id, attachment_id))
+
+
+@router.get("/rfqs/{rfq_id}/clarifications", response_model=list[cs.SupplierClarificationOut])
+def read_clarifications(rfq_id: uuid.UUID, context: PortalContext = Depends(portal_context)):
+    return guarded(lambda: clarifications.supplier_list(context, rfq_id))
+
+
+@router.post("/rfqs/{rfq_id}/clarifications", status_code=201, response_model=cs.SupplierClarificationOut)
+def ask_clarification(rfq_id: uuid.UUID, body: cs.QuestionIn, context: PortalContext = Depends(portal_context)):
+    return guarded(lambda: clarifications.ask(context, rfq_id, body.question))

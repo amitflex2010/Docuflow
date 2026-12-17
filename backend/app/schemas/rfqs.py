@@ -56,6 +56,7 @@ class InvitationOut(BaseModel):
     invited_at: datetime | None
     viewed_at: datetime | None
     reminded_at: datetime | None
+    revision_until: datetime | None
 
 
 class RfqOut(BaseModel):

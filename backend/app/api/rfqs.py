@@ -3,8 +3,8 @@ import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile
 
 from app.api.deps import TenantContext, require
-from app.schemas import requisitions as req_schemas, rfqs as s
-from app.services import files, masters, rfq_attachments, rfq_mail, rfqs
+from app.schemas import clarifications as cs, quotes as qs, requisitions as req_schemas, rfqs as s
+from app.services import clarifications, files, masters, quote_review, rfq_attachments, rfq_mail, rfqs
 from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1", tags=["rfqs"])
@@ -25,6 +25,8 @@ def guarded(call):
         raise HTTPException(409, "It cannot be changed in its current state.")
     except rfqs.Stale:
         raise HTTPException(409, "Someone changed it since you opened it. Reload and try again.")
+    except quote_review.Sealed:
+        raise HTTPException(409, "Quotes open when the request closes.")
 
 
 @router.post("/requisitions/{requisition_id}/rfqs", status_code=201, response_model=s.RfqOut)
@@ -119,3 +121,50 @@ def remove_attachment(
     storage: Storage = Depends(get_storage),
 ):
     guarded(lambda: rfq_attachments.remove(context, storage, rfq_id, attachment_id))
+
+
+@router.get("/rfqs/{rfq_id}/quotes", response_model=qs.ReviewOut)
+def quotes_of(rfq_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: quote_review.view(context, rfq_id))
+
+
+@router.get("/rfqs/{rfq_id}/quotes/{quote_id}/versions/{number}", response_model=qs.ReviewVersionOut)
+def quote_version(
+    rfq_id: uuid.UUID,
+    quote_id: uuid.UUID,
+    number: int,
+    context: TenantContext = Depends(can_read),
+    storage: Storage = Depends(get_storage),
+):
+    return guarded(lambda: quote_review.version(context, storage, rfq_id, quote_id, number))
+
+
+@router.post("/rfqs/{rfq_id}/invitations/{invitation_id}/allow-revision", response_model=s.RfqOut)
+def allow_revision(
+    rfq_id: uuid.UUID,
+    invitation_id: uuid.UUID,
+    body: cs.RevisionIn,
+    background: BackgroundTasks,
+    context: TenantContext = Depends(can_manage),
+):
+    view, delivery = guarded(lambda: quote_review.allow_revision(context, rfq_id, invitation_id, body.days, body.reason))
+    background.add_task(rfq_mail.send_revision_notice, context.tenant_id, delivery)
+    return view
+
+
+@router.get("/rfqs/{rfq_id}/clarifications", response_model=list[cs.BuyerClarificationOut])
+def list_clarifications(rfq_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: clarifications.buyer_list(context, rfq_id))
+
+
+@router.post("/rfqs/{rfq_id}/clarifications/{clarification_id}/answer", response_model=cs.BuyerClarificationOut)
+def answer_clarification(
+    rfq_id: uuid.UUID,
+    clarification_id: uuid.UUID,
+    body: cs.AnswerIn,
+    background: BackgroundTasks,
+    context: TenantContext = Depends(can_manage),
+):
+    row, delivery = guarded(lambda: clarifications.answer(context, rfq_id, clarification_id, body.answer, body.share_with_all))
+    background.add_task(rfq_mail.send_answer_notice, context.tenant_id, delivery)
+    return row

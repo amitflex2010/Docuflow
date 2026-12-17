@@ -94,3 +94,48 @@ class QuoteView(BaseModel):
     can_revise: bool
     declined: bool
     versions: list[VersionOut]
+
+
+# ---- the buyer's side ----------------------------------------------------------------------------------------------
+class ReviewAttachmentOut(BaseModel):
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+    url: str | None = None  # a short-lived link, only when one version is opened
+
+
+class ReviewVersionOut(BaseModel):
+    version_no: int
+    valid_until: date | None
+    delivery_days: int | None
+    warranty_months: int | None
+    payment_terms: str | None
+    freight: Decimal
+    notes: str | None
+    subtotal: Decimal
+    tax_total: Decimal
+    grand_total: Decimal
+    submitted_at: datetime
+    lines: list[LineOut]
+    attachments: list[ReviewAttachmentOut]
+
+
+class HistoryOut(BaseModel):
+    version_no: int
+    submitted_at: datetime
+    grand_total: Decimal
+
+
+class ReviewQuoteOut(BaseModel):
+    quote_id: uuid.UUID
+    supplier_id: uuid.UUID
+    supplier_name: str
+    latest: ReviewVersionOut
+    history: list[HistoryOut]  # every submitted version, oldest first; the latest is `latest`
+
+
+class ReviewOut(BaseModel):
+    sealed: bool
+    submitted_count: int
+    quotes: list[ReviewQuoteOut]

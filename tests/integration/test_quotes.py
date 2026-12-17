@@ -7,40 +7,7 @@ import pytest
 import samples
 from app.core.db import SessionLocal
 from app.services import quote_math
-from helpers import QUOTE_CASES, accept, ready, seed_rfq, supplier_login, tenant_sql, token_for
-
-PRICED = {"rfq_line_no": 1, "quantity": "100", "unit_code": "KG", "unit_price": "55.50", "discount_pct": "10", "tax_rate": "18"}
-
-
-def body(**over):
-    base = {
-        "valid_until": "2099-01-01", "delivery_days": 14, "warranty_months": 12, "payment_terms": "Net 30",
-        "freight": "50", "notes": "Prices hold for the validity period.", "lines": [PRICED],
-    }
-    return {**base, **over}
-
-
-@pytest.fixture
-def world(client, team, mailbox, portal):
-    rfq, requisition, _ = ready(client, team, suppliers=2)
-    assert client.post(f"/api/v1/rfqs/{rfq['id']}/publish").status_code == 200
-    a, b = portal(), portal()
-    assert accept(a, token_for(mailbox, "s0@x.example")).status_code == 201
-    assert accept(b, token_for(mailbox, "s1@x.example")).status_code == 201
-    return SimpleNamespace(client=client, team=team, rfq=rfq["id"], tenant=team["tenant"], a=a, b=b, mailbox=mailbox)
-
-
-def url(world, tail=""):
-    return f"/api/v1/portal/rfqs/{world.rfq}/quote{tail}"
-
-
-def save(browser, world, **over):
-    return browser.put(url(world), json=body(**over))
-
-
-def draft_of(view):
-    return next(v for v in view["versions"] if v["status"] == "draft")
-
+from helpers import PRICED, quote_body, QUOTE_CASES, draft_of, save, seed_rfq, tenant_sql, url
 
 def test_a_supplier_saves_a_draft_and_reads_it_back(world):
     response = save(world.a, world)
@@ -220,7 +187,7 @@ def test_an_rfq_in_another_organization_or_not_addressed_to_you_does_not_exist(w
     (ta, ua) = two_tenants["a"]
     foreign = seed_rfq(ta, ua, [])
     assert world.a.get(f"/api/v1/portal/rfqs/{foreign}/quote").status_code == 404
-    assert world.a.put(f"/api/v1/portal/rfqs/{foreign}/quote", json=body()).status_code == 404
+    assert world.a.put(f"/api/v1/portal/rfqs/{foreign}/quote", json=quote_body()).status_code == 404
     assert world.a.post(f"/api/v1/portal/rfqs/{foreign}/quote/submit").status_code == 404
     assert world.a.get("/api/v1/portal/rfqs/00000000-0000-0000-0000-000000000000/quote").status_code == 404
 
