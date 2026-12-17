@@ -120,3 +120,28 @@ def test_organizations_number_independently(client, org, register):
     today = date(2026, 12, 17)
     assert numbers(org["tenant_id"], "requisition", 2, today)[-1] == "PR-2026-27-0002"
     assert numbers(other["tenant_id"], "requisition", 1, today) == ["PR-2026-27-0001"]
+
+
+def test_default_date_is_the_organizations_local_date(client, org, monkeypatch):
+    from datetime import datetime, timezone
+
+    # 19:30 UTC on 31 March is already 1 April, 01:00, in India: a new financial year.
+    monkeypatch.setattr(org_settings, "_now", lambda: datetime(2027, 3, 31, 19, 30, tzinfo=timezone.utc))
+    assert numbers(org["tenant_id"], "requisition") == ["PR-2027-28-0001"]
+
+
+def test_one_organization_cannot_see_anothers_counters(client, org, register):
+    other = register("b@x.com", "Bala Mills")
+    numbers(org["tenant_id"], "requisition", 3, date(2026, 12, 17))
+    with SessionLocal() as db:
+        set_context(db, tenant_id=other["tenant_id"])
+        assert db.scalar(text("select count(*) from number_sequences")) == 0
+        assert org_settings.next_number(db, other["tenant_id"], "requisition", date(2026, 12, 17)) == "PR-2026-27-0001"
+
+
+def test_counter_table_has_forced_row_security(migrated, owner_engine):
+    with owner_engine.connect() as c:
+        row = c.execute(
+            text("select relrowsecurity, relforcerowsecurity from pg_class where relname = 'number_sequences'")
+        ).one()
+    assert tuple(row) == (True, True)

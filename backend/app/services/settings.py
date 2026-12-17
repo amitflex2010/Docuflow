@@ -1,6 +1,7 @@
 """Organization settings and document numbers."""
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -10,6 +11,12 @@ from app.core.db import set_context
 from app.models.tables import AuditLog, Tenant
 
 PREFIXES = {"requisition": "PR", "rfq": "RFQ", "purchase_order": "PO", "goods_receipt": "GRN"}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 FIELDS = ("gstin", "address", "timezone", "financial_year_start_month")
 
 
@@ -57,8 +64,10 @@ def next_number(db: Session, tenant_id: uuid.UUID, series: str, today: date | No
     """
     if series not in PREFIXES:
         raise ValueError(f"Unknown number series: {series}")
-    start_month = db.get(Tenant, tenant_id).financial_year_start_month
-    label = financial_year_label(start_month, today or date.today())
+    tenant = db.get(Tenant, tenant_id)
+    # "Today" is the organization's own date: the server runs on UTC, which is behind India.
+    today = today or _now().astimezone(ZoneInfo(tenant.timezone)).date()
+    label = financial_year_label(tenant.financial_year_start_month, today)
     value = db.scalar(
         text(
             """
