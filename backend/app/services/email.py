@@ -23,5 +23,5 @@ def send(to: str, subject: str, body: str) -> None:
     try:
         deliver(to, subject, body)
     except Exception:
-        # The address is logged, the message (which holds a link) is not.
-        log.exception("email to %s could not be sent", to)
+        # Neither the address nor the message (which holds a link) is logged.
+        log.exception("an email could not be sent")

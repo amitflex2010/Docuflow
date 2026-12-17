@@ -4,7 +4,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.tables import EmailToken
@@ -70,3 +70,16 @@ def consume(db: Session, token: str, purpose: str) -> EmailToken | None:
         return None
     row.used_at = datetime.now(timezone.utc)
     return row
+
+
+def recent(db: Session, purpose: str, email: str, since: timedelta) -> int:
+    """How many links of this kind were issued to this address lately, used or not."""
+    return db.scalar(
+        select(func.count())
+        .select_from(EmailToken)
+        .where(
+            EmailToken.purpose == purpose,
+            EmailToken.email == email,
+            EmailToken.created_at > datetime.now(timezone.utc) - since,
+        )
+    )

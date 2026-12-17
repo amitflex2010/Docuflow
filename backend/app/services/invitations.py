@@ -19,6 +19,13 @@ class AlreadyMember(Exception):
     pass
 
 
+class TooMany(Exception):
+    pass
+
+
+INVITATIONS_PER_ADDRESS_PER_DAY = 10
+
+
 class InvalidLink(Exception):
     pass
 
@@ -39,6 +46,8 @@ def invite(context: TenantContext, email: str, roles: list[str]) -> tuple[str, s
     user = context.db.scalar(select(User).where(User.email == email))
     if user is not None and members.roles_of(context.db, context.tenant_id, user.id) is not None:
         raise AlreadyMember
+    if tokens.recent(context.db, tokens.INVITATION, email, timedelta(days=1)) >= INVITATIONS_PER_ADDRESS_PER_DAY:
+        raise TooMany
     organization = context.db.get(Tenant, context.tenant_id).name
     token = tokens.issue(
         context.db, tokens.INVITATION, email, INVITATION_TTL, tenant_id=context.tenant_id, roles=roles

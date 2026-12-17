@@ -7,7 +7,6 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.deps import TenantContext
-from app.core.db import set_context
 from app.models.tables import AuditLog, Tenant
 
 PREFIXES = {"requisition": "PR", "rfq": "RFQ", "purchase_order": "PO", "goods_receipt": "GRN"}
@@ -39,12 +38,6 @@ def update(context: TenantContext, values: dict) -> dict:
         )
     )
     context.db.commit()
-    return read_after_commit(context)
-
-
-def read_after_commit(context: TenantContext) -> dict:
-    """The commit ended the transaction, so the tenant setting has to be made again."""
-    set_context(context.db, tenant_id=context.tenant_id)
     return read(context)
 
 

@@ -172,3 +172,4 @@ class EmailToken(Base):
     roles: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

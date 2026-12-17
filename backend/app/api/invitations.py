@@ -24,6 +24,8 @@ def create(
         raise HTTPException(422, "Choose one or more different, known roles.")
     except member_changes.NotAllowed:
         raise HTTPException(403, "Only an owner can invite another owner.")
+    except invitations.TooMany:
+        raise HTTPException(429, "Too many invitations were sent to that address today. Try again tomorrow.")
     except invitations.AlreadyMember:
         raise HTTPException(409, "That person already belongs to this organization.")
     background.add_task(email.send, body.email, subject, text)
@@ -67,4 +69,5 @@ def accept(
         db.commit()
         _set_cookie(response, token)
     else:
+        session.active_tenant_id = tenant_id
         db.commit()

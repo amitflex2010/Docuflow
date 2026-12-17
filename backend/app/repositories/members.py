@@ -44,6 +44,9 @@ def lock_membership(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> Te
 def lock_owner_count(db: Session, tenant_id: uuid.UUID) -> int:
     """Count owners while holding their rows, so two demotions cannot both succeed."""
     owners = db.scalars(
-        select(TenantUser.user_id).where(TenantUser.tenant_id == tenant_id, TenantUser.roles.contains(["owner"])).with_for_update()
+        select(TenantUser.user_id)
+        .where(TenantUser.tenant_id == tenant_id, TenantUser.roles.contains(["owner"]))
+        .order_by(TenantUser.user_id)
+        .with_for_update()
     )
     return len(list(owners))
