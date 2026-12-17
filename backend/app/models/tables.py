@@ -382,3 +382,75 @@ class SupplierSession(Base):
     supplier_user_id: Mapped[uuid.UUID]
     expires_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Rfq(Base):
+    __tablename__ = "rfqs"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    number: Mapped[str | None]
+    requisition_id: Mapped[uuid.UUID]
+    title: Mapped[str]
+    specification: Mapped[str | None]
+    delivery_terms: Mapped[str | None]
+    payment_terms: Mapped[str | None]
+    deadline: Mapped[datetime | None]
+    status: Mapped[str] = mapped_column(server_default="draft")
+    created_by: Mapped[uuid.UUID | None]
+    published_at: Mapped[datetime | None]
+    closed_at: Mapped[datetime | None]
+    version: Mapped[int] = mapped_column(server_default="1")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RfqLine(Base):
+    __tablename__ = "rfq_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    line_no: Mapped[int]
+    source_line_no: Mapped[int | None]
+    item_id: Mapped[uuid.UUID | None]
+    description: Mapped[str]
+    quantity: Mapped[Decimal]
+    unit_id: Mapped[uuid.UUID]
+    specification: Mapped[str | None]
+
+
+class RfqInvitation(Base):
+    __tablename__ = "rfq_supplier_invitations"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID]
+    contact_id: Mapped[uuid.UUID | None]
+    contact_email: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="invited")
+    invited_at: Mapped[datetime | None]
+    viewed_at: Mapped[datetime | None]
+    reminded_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RfqEvent(Base):
+    __tablename__ = "rfq_events"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    invitation_id: Mapped[uuid.UUID | None]
+    kind: Mapped[str]
+    detail: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RfqAttachment(Base):
+    __tablename__ = "rfq_attachments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    filename: Mapped[str]
+    content_type: Mapped[str]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    storage_key: Mapped[str]
+    uploaded_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
