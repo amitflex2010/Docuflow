@@ -154,3 +154,17 @@ class InvoiceItem(Base):
     discount: Mapped[Decimal | None] = mapped_column(Money)
     tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(7, 4))
     line_total: Mapped[Decimal | None] = mapped_column(Money)
+
+
+class EmailToken(Base):
+    """A single-use emailed link (password reset, invitation). Reached only by token."""
+
+    __tablename__ = "email_tokens"
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    purpose: Mapped[str]
+    email: Mapped[str]
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    roles: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]

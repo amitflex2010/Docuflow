@@ -58,3 +58,8 @@ def organizations_for(db: Session, user_id: uuid.UUID) -> list[tuple[Tenant, str
         .order_by(TenantUser.created_at, Tenant.name)
     )
     return [(tenant, list(roles)) for tenant, roles in rows]
+
+
+def set_password(db: Session, user_id: uuid.UUID, password: str) -> None:
+    user = db.get(User, user_id)
+    user.password_hash = hash_password(password)

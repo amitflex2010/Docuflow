@@ -19,7 +19,7 @@ from sqlalchemy import create_engine, text
 
 from app.core.config import settings
 
-TABLES = "invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
+TABLES = "email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")
@@ -139,3 +139,13 @@ def add_member(owner_engine):
             )
 
     return _add
+
+
+@pytest.fixture(autouse=True)
+def mailbox(monkeypatch):
+    """Collect outgoing email as (to, subject, body) instead of sending it."""
+    from app.services import email
+
+    sent = []
+    monkeypatch.setattr(email, "deliver", lambda to, subject, body: sent.append((to, subject, body)))
+    return sent
