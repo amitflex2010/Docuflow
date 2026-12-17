@@ -1,10 +1,10 @@
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile
 
 from app.api.deps import TenantContext, require
 from app.schemas import requisitions as req_schemas, rfqs as s
-from app.services import files, masters, rfq_attachments, rfqs
+from app.services import files, masters, rfq_attachments, rfq_mail, rfqs
 from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1", tags=["rfqs"])
@@ -53,8 +53,10 @@ def set_invitations(rfq_id: uuid.UUID, body: s.Invitations, context: TenantConte
 
 
 @router.post("/rfqs/{rfq_id}/publish", response_model=s.RfqOut)
-def publish(rfq_id: uuid.UUID, context: TenantContext = Depends(can_manage)):
-    view, _deliveries = guarded(lambda: rfqs.publish(context, rfq_id))
+def publish(rfq_id: uuid.UUID, background: BackgroundTasks, context: TenantContext = Depends(can_manage)):
+    view, deliveries = guarded(lambda: rfqs.publish(context, rfq_id))
+    # After the response, and after the commit: a slow mail server must not hold up or undo the publish.
+    background.add_task(rfq_mail.send_invitations, context.tenant_id, deliveries)
     return view
 
 

@@ -10,6 +10,7 @@ from app.core.logging import configure_logging
 from app.core.queue import celery_app
 from app.processing.extractor import OpenAIExtractor
 from app.processing.pipeline import process_job
+from app.services import rfq_mail, rfqs
 from app.services.storage import get_storage
 
 configure_logging()
@@ -21,7 +22,11 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     task_soft_time_limit=540,
     task_time_limit=600,
-    beat_schedule={"sweep-stale-jobs": {"task": "sweep_stale_jobs", "schedule": 300.0}},
+    beat_schedule={
+        "sweep-stale-jobs": {"task": "sweep_stale_jobs", "schedule": 300.0},
+        "send-rfq-reminders": {"task": "send_rfq_reminders", "schedule": 3600.0},
+        "close-expired-rfqs": {"task": "close_expired_rfqs", "schedule": 300.0},
+    },
 )
 
 
@@ -44,3 +49,13 @@ def sweep_stale_jobs() -> int:
     for tenant_id, job_id in stale:
         queue.enqueue(tenant_id, job_id)
     return len(stale)
+
+
+@celery_app.task(name="send_rfq_reminders", ignore_result=True)
+def send_rfq_reminders() -> int:
+    return rfq_mail.send_reminders()
+
+
+@celery_app.task(name="close_expired_rfqs", ignore_result=True)
+def close_expired_rfqs() -> int:
+    return rfqs.close_expired()

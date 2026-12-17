@@ -1,9 +1,10 @@
 """Requests for quotation: made from an approved requisition, sent to chosen suppliers."""
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 
 from app.api.deps import TenantContext
+from app.core.db import SessionLocal, set_context
 from app.models.tables import (
     AuditLog,
     Requisition,
@@ -284,3 +285,24 @@ def events(context: TenantContext, rfq_id: uuid.UUID) -> list[RfqEvent]:
             select(RfqEvent).where(RfqEvent.tenant_id == context.tenant_id, RfqEvent.rfq_id == rfq_id).order_by(RfqEvent.created_at, RfqEvent.id)
         )
     )
+
+
+def close_expired() -> int:
+    """Close every published RFQ whose deadline has passed, in every organization. Returns how many."""
+    with SessionLocal() as db:
+        expired = db.execute(text("select tenant_id, rfq_id from rfq_expired()")).all()
+    closed = 0
+    for tenant_id, rfq_id in expired:
+        with SessionLocal() as db:
+            set_context(db, tenant_id=tenant_id)
+            rfq = db.scalar(select(Rfq).where(Rfq.tenant_id == tenant_id, Rfq.id == rfq_id).with_for_update())
+            now = db.scalar(select(func.now()))
+            # Re-checked under the lock: someone may have closed or cancelled it meanwhile.
+            if rfq is None or rfq.status != "published" or rfq.deadline > now:
+                continue
+            rfq.status, rfq.closed_at = "closed", now
+            db.add(RfqEvent(tenant_id=tenant_id, rfq_id=rfq_id, kind="closed", detail={"by": "deadline"}))
+            db.add(AuditLog(tenant_id=tenant_id, user_id=None, action="rfq.closed", detail={"id": str(rfq_id), "number": rfq.number, "by": "deadline"}))
+            db.commit()
+            closed += 1
+    return closed
