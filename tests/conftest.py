@@ -19,7 +19,7 @@ from sqlalchemy import create_engine, text
 
 from app.core.config import settings
 
-TABLES = "email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
+TABLES = "number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")

@@ -16,6 +16,10 @@ class Tenant(Base):
     __tablename__ = "tenants"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str]
+    gstin: Mapped[str | None]
+    address: Mapped[str | None]
+    timezone: Mapped[str] = mapped_column(server_default="Asia/Kolkata")
+    financial_year_start_month: Mapped[int] = mapped_column(server_default="4")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
