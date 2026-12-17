@@ -1,8 +1,9 @@
-export type Organization = { id: string; name: string; role: string };
+export type Organization = { id: string; name: string; roles: string[] };
 export type Me = {
   user: { id: string; email: string; full_name: string };
   active_tenant_id: string | null;
   organizations: Organization[];
+  permissions: string[];
 };
 
 export class ApiError extends Error {

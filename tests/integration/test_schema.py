@@ -51,7 +51,7 @@ def test_cannot_insert_into_other_tenant(two_tenants):
     with pytest.raises(ProgrammingError, match="row-level security"):
         with SessionLocal() as db, db.begin():
             set_context(db, tenant_id=tenant_a)
-            db.add(TenantUser(tenant_id=tenant_b, user_id=user_a, role="owner"))
+            db.add(TenantUser(tenant_id=tenant_b, user_id=user_a, roles=["owner"]))
 
 
 def test_own_memberships_listable_by_user(two_tenants):
@@ -67,7 +67,7 @@ def test_user_context_cannot_write_memberships(two_tenants):
     _, user_a = two_tenants["a"]
     with SessionLocal() as db, db.begin():
         set_context(db, user_id=user_a)
-        result = db.execute(text("update tenant_users set role = 'admin'"))
+        result = db.execute(text("update tenant_users set roles = array['admin']"))
         assert result.rowcount == 0
 
 

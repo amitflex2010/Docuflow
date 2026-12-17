@@ -11,19 +11,6 @@ def two_orgs(register):
     return a, b
 
 
-@pytest.fixture
-def add_member(owner_engine):
-    def _add(tenant_id, user_id, role):
-        with owner_engine.begin() as c:
-            c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": tenant_id})
-            c.execute(
-                text("insert into tenant_users (tenant_id, user_id, role) values (:t, :u, :r)"),
-                {"t": tenant_id, "u": user_id, "r": role},
-            )
-
-    return _add
-
-
 def emails(response):
     return {m["email"] for m in response.json()}
 
@@ -60,7 +47,7 @@ def test_tenant_header_and_query_are_ignored(client, two_orgs, login):
 
 def test_accountant_cannot_read_audit_log(client, two_orgs, login, add_member):
     a, b = two_orgs
-    add_member(a["tenant_id"], b["user_id"], "accountant")
+    add_member(a["tenant_id"], b["user_id"], "accounts_executive")
     login("b@x.com")
     assert client.put("/api/v1/session/tenant", json={"tenant_id": a["tenant_id"]}).status_code == 204
     assert client.get("/api/v1/members").status_code == 200

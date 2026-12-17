@@ -19,7 +19,7 @@ def create_organization(db: Session, user_id: uuid.UUID, name: str) -> Tenant:
     db.add(tenant)
     db.flush()
     set_context(db, tenant_id=tenant.id)
-    db.add(TenantUser(tenant_id=tenant.id, user_id=user_id, role="owner"))
+    db.add(TenantUser(tenant_id=tenant.id, user_id=user_id, roles=["owner"]))
     db.add(AuditLog(tenant_id=tenant.id, user_id=user_id, action="organization.created", detail={"name": name}))
     db.flush()
     return tenant
@@ -52,9 +52,9 @@ def authenticate(db: Session, email: str, password: str) -> User | None:
 def organizations_for(db: Session, user_id: uuid.UUID) -> list[tuple[Tenant, str]]:
     set_context(db, user_id=user_id)
     rows = db.execute(
-        select(Tenant, TenantUser.role)
+        select(Tenant, TenantUser.roles)
         .join(TenantUser, TenantUser.tenant_id == Tenant.id)
         .where(TenantUser.user_id == user_id)
         .order_by(TenantUser.created_at, Tenant.name)
     )
-    return [(tenant, role) for tenant, role in rows]
+    return [(tenant, list(roles)) for tenant, roles in rows]

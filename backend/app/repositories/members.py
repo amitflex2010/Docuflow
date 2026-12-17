@@ -7,13 +7,13 @@ from sqlalchemy.orm import Session
 from app.models.tables import AuditLog, TenantUser, User
 
 
-def role_of(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
-    return db.scalar(select(TenantUser.role).where(TenantUser.tenant_id == tenant_id, TenantUser.user_id == user_id))
+def roles_of(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> list[str] | None:
+    return db.scalar(select(TenantUser.roles).where(TenantUser.tenant_id == tenant_id, TenantUser.user_id == user_id))
 
 
 def _members(tenant_id: uuid.UUID):
     return (
-        select(User.id.label("user_id"), User.email, User.full_name, TenantUser.role)
+        select(User.id.label("user_id"), User.email, User.full_name, TenantUser.roles)
         .join(TenantUser, TenantUser.user_id == User.id)
         .where(TenantUser.tenant_id == tenant_id)
     )
@@ -33,3 +33,17 @@ def recent_audit_logs(db: Session, tenant_id: uuid.UUID, limit: int = 100) -> li
             select(AuditLog).where(AuditLog.tenant_id == tenant_id).order_by(AuditLog.created_at.desc()).limit(limit)
         )
     )
+
+
+def lock_membership(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> TenantUser | None:
+    return db.scalar(
+        select(TenantUser).where(TenantUser.tenant_id == tenant_id, TenantUser.user_id == user_id).with_for_update()
+    )
+
+
+def lock_owner_count(db: Session, tenant_id: uuid.UUID) -> int:
+    """Count owners while holding their rows, so two demotions cannot both succeed."""
+    owners = db.scalars(
+        select(TenantUser.user_id).where(TenantUser.tenant_id == tenant_id, TenantUser.roles.contains(["owner"])).with_for_update()
+    )
+    return len(list(owners))

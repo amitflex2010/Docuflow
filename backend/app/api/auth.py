@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import SESSION_COOKIE, current_session
 from app.core.config import settings
 from app.core.db import get_db
+from app.core.permissions import permissions_for
 from app.models.tables import AuthSession, User
 from app.schemas.auth import LoginRequest, MeResponse, OrganizationOut, RegisterRequest, RegisterResponse, UserOut
 from app.services import accounts, sessions
@@ -59,9 +60,11 @@ def logout(
 def me(session: AuthSession = Depends(current_session), db: Session = Depends(get_db)):
     user = db.get(User, session.user_id)
     organizations = accounts.organizations_for(db, user.id)
-    member_of = {tenant.id for tenant, _ in organizations}
+    roles_by_tenant = {tenant.id: roles for tenant, roles in organizations}
+    active = session.active_tenant_id if session.active_tenant_id in roles_by_tenant else None
     return MeResponse(
         user=UserOut(id=user.id, email=user.email, full_name=user.full_name),
-        active_tenant_id=session.active_tenant_id if session.active_tenant_id in member_of else None,
-        organizations=[OrganizationOut(id=t.id, name=t.name, role=role) for t, role in organizations],
+        active_tenant_id=active,
+        organizations=[OrganizationOut(id=t.id, name=t.name, roles=roles) for t, roles in organizations],
+        permissions=sorted(permissions_for(roles_by_tenant[active])) if active else [],
     )

@@ -21,10 +21,10 @@ def test_register_creates_user_and_organization(client, owner_engine):
     with owner_engine.connect() as c:
         # The owner role is also bound by forced RLS, so set the context.
         c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": body["tenant_id"]})
-        role = c.scalar(text("select role from tenant_users where user_id = :u"), {"u": body["user_id"]})
+        role = c.scalar(text("select roles from tenant_users where user_id = :u"), {"u": body["user_id"]})
         action = c.scalar(text("select action from audit_logs"))
         stored = c.scalar(text("select password_hash from users"))
-    assert role == "owner"
+    assert role == ["owner"]
     assert action == "organization.created"
     assert stored.startswith("$argon2")
     assert verify_password(stored, "correct horse battery")

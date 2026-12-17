@@ -43,8 +43,8 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
         {active ? (
           <>
             <h1>{active.name}</h1>
-            <p>Your role: {active.role}</p>
-            <Documents key={active.id} canUpload={active.role !== "approver"} />
+            <p>Your role: {active.roles.map((r) => r.replace(/_/g, " ")).join(", ")}</p>
+            <Documents key={active.id} canUpload={me.permissions.includes("documents.upload")} />
           </>
         ) : (
           <p>Choose an organization to continue.</p>

@@ -6,7 +6,8 @@ import App from "./App";
 const me = {
   user: { id: "u1", email: "a@x.com", full_name: "Asha" },
   active_tenant_id: "t1",
-  organizations: [{ id: "t1", name: "Asha Traders", role: "owner" }],
+  organizations: [{ id: "t1", name: "Asha Traders", roles: ["owner"] }],
+  permissions: ["documents.upload", "documents.read"],
 };
 
 type Reply = { status: number; body?: unknown };
@@ -73,7 +74,7 @@ test("a refused sign-in shows the server's message", async () => {
 
 test("choosing another organization switches the session", async () => {
   let active = "t1";
-  const organizations = [...me.organizations, { id: "t2", name: "Asha Exports", role: "owner" }];
+  const organizations = [...me.organizations, { id: "t2", name: "Asha Exports", roles: ["owner"] }];
   const calls = fakeApi({
     "GET /api/v1/auth/me": () => ({ status: 200, body: { ...me, active_tenant_id: active, organizations } }),
     "PUT /api/v1/session/tenant": () => {

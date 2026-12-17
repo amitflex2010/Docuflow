@@ -38,10 +38,11 @@ class UserOut(BaseModel):
 class OrganizationOut(BaseModel):
     id: uuid.UUID
     name: str
-    role: str
+    roles: list[str]
 
 
 class MeResponse(BaseModel):
     user: UserOut
     active_tenant_id: uuid.UUID | None
     organizations: list[OrganizationOut]
+    permissions: list[str]

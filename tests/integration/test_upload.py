@@ -99,7 +99,7 @@ def test_other_endpoints_refuse_large_bodies(client):
 def test_approver_cannot_upload(client, signed_in, owner_engine):
     with owner_engine.begin() as c:
         c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": signed_in["tenant_id"]})
-        c.execute(text("update tenant_users set role = 'approver'"))
+        c.execute(text("update tenant_users set roles = array['finance_approver']"))
     assert upload(client, ("a.pdf", samples.pdf(), "application/pdf")).status_code == 403
 
 

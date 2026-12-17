@@ -64,7 +64,7 @@ def two_tenants(migrated, clean_database):
             db.add(User(id=user_id, email=f"{name}@example.com", password_hash="x", full_name=name))
             db.flush()
             set_context(db, tenant_id=tenant_id)
-            db.add(TenantUser(tenant_id=tenant_id, user_id=user_id, role="owner"))
+            db.add(TenantUser(tenant_id=tenant_id, user_id=user_id, roles=["owner"]))
             db.add(AuditLog(tenant_id=tenant_id, user_id=user_id, action="seed", detail={}))
         ids[name] = (tenant_id, user_id)
     return ids
@@ -122,3 +122,20 @@ def signed_in(register, login):
     ids = register()
     login()
     return ids
+
+
+@pytest.fixture
+def add_member(owner_engine):
+    """Give an existing user roles in a tenant, bypassing the API."""
+    from sqlalchemy import text as sql
+
+    def _add(tenant_id, user_id, roles):
+        roles = [roles] if isinstance(roles, str) else list(roles)
+        with owner_engine.begin() as c:
+            c.execute(sql("select set_config('app.tenant_id', :t, true)"), {"t": str(tenant_id)})
+            c.execute(
+                sql("insert into tenant_users (tenant_id, user_id, roles) values (:t, :u, :r)"),
+                {"t": tenant_id, "u": user_id, "r": roles},
+            )
+
+    return _add

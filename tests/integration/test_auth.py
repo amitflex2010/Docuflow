@@ -9,7 +9,7 @@ def test_login_then_me(client, register, login):
     me = client.get("/api/v1/auth/me").json()
     assert me["user"]["email"] == "a@x.com"
     assert me["active_tenant_id"] == ids["tenant_id"]
-    assert me["organizations"] == [{"id": ids["tenant_id"], "name": "Asha Traders", "role": "owner"}]
+    assert me["organizations"] == [{"id": ids["tenant_id"], "name": "Asha Traders", "roles": ["owner"]}]
 
 
 def test_registration_signs_the_user_in(client):
