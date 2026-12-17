@@ -26,7 +26,7 @@ from argon2 import PasswordHasher  # noqa: E402
 
 security._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)
 
-TABLES = "rfq_attachments, rfq_events, rfq_supplier_invitations, rfq_lines, rfqs, supplier_sessions, supplier_users, comments, approval_tasks, approval_instances, approval_policies, requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
+TABLES = "quote_events, quote_attachments, supplier_quote_lines, supplier_quote_versions, supplier_quotes, rfq_attachments, rfq_events, rfq_supplier_invitations, rfq_lines, rfqs, supplier_sessions, supplier_users, comments, approval_tasks, approval_instances, approval_policies, requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")
@@ -222,3 +222,23 @@ def failing_commit(monkeypatch):
 
     monkeypatch.setattr(Session, "commit", commit)
     return lambda: armed.update(on=True)
+
+
+@pytest.fixture(scope="session")
+def supplier_engine():
+    engine = create_engine(settings.supplier_database_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def supplier(two_tenants, owner_engine):
+    """One supplier in each organization; returns {'a': (tenant, supplier), 'b': ...}."""
+    made = {}
+    for name, (tenant_id, _user) in two_tenants.items():
+        supplier_id = uuid.uuid4()
+        with owner_engine.begin() as c:
+            c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": str(tenant_id)})
+            c.execute(text("insert into suppliers (id, tenant_id, name) values (:i, :t, :n)"), {"i": supplier_id, "t": tenant_id, "n": f"Supplier {name}"})
+        made[name] = (tenant_id, supplier_id)
+    return made

@@ -68,7 +68,7 @@ def ready(client, team, suppliers=1, **extra):
     return rfq, requisition, found
 
 
-def seed_rfq(tenant_id, user_id, supplier_ids, status="published", hours=48, title="Seeded RFQ", invited_status="invited"):
+def seed_rfq(tenant_id, user_id, supplier_ids, status="published", hours=48, title="Seeded RFQ", invited_status="invited", lines=1):
     """An RFQ and its invitations inserted directly (as the application role), for isolation tests."""
     import uuid
     from sqlalchemy import text
@@ -89,10 +89,11 @@ def seed_rfq(tenant_id, user_id, supplier_ids, status="published", hours=48, tit
             ),
             {**p, "r": req},
         )
-        db.execute(
-            text("insert into rfq_lines (tenant_id, rfq_id, line_no, description, quantity, unit_id, unit_code) values (:t, :r, 1, 'Steel rod', 5, :un, 'KG')"),
-            {**p, "r": rfq, "un": unit},
-        )
+        for number in range(1, lines + 1):
+            db.execute(
+                text("insert into rfq_lines (tenant_id, rfq_id, line_no, description, quantity, unit_id, unit_code) values (:t, :r, :n, 'Steel rod', 5, :un, 'KG')"),
+                {**p, "r": rfq, "un": unit, "n": number},
+            )
         for supplier_id in supplier_ids:
             db.execute(
                 text("insert into rfq_supplier_invitations (tenant_id, rfq_id, supplier_id, contact_email, invited_at, status) values (:t, :r, :sp, 'x@x.example', now(), :inv)"),
@@ -113,3 +114,14 @@ def supplier_login(tenant_id, supplier_id, email, password="correct horse batter
         db.commit()
     with SessionLocal() as db:
         return supplier_accounts.create_from_invitation(db, token, "Ravi", password)
+
+
+def as_supplier(supplier_engine, tenant_id=None, supplier_id=None):
+    """A session on the supplier database role, scoped like a portal request."""
+    from sqlalchemy.orm import Session
+    from app.core.db import set_supplier_context
+
+    db = Session(supplier_engine)
+    if tenant_id is not None:
+        set_supplier_context(db, tenant_id, supplier_id)
+    return db

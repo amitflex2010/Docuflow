@@ -430,6 +430,8 @@ class RfqInvitation(Base):
     invited_at: Mapped[datetime | None]
     viewed_at: Mapped[datetime | None]
     reminded_at: Mapped[datetime | None]
+    revision_until: Mapped[datetime | None]
+    revision_reason: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -454,4 +456,75 @@ class RfqAttachment(Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     storage_key: Mapped[str]
     uploaded_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierQuote(Base):
+    __tablename__ = "supplier_quotes"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierQuoteVersion(Base):
+    __tablename__ = "supplier_quote_versions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    quote_id: Mapped[uuid.UUID]
+    version_no: Mapped[int]  # given by the database
+    status: Mapped[str] = mapped_column(server_default="draft")
+    currency: Mapped[str] = mapped_column(server_default="INR")
+    valid_until: Mapped[date | None]
+    delivery_days: Mapped[int | None]
+    warranty_months: Mapped[int | None]
+    payment_terms: Mapped[str | None]
+    freight: Mapped[Decimal] = mapped_column(Numeric(18, 4), server_default="0")
+    notes: Mapped[str | None]
+    edit_version: Mapped[int] = mapped_column(server_default="1")
+    subtotal: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    tax_total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    grand_total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    submitted_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierQuoteLine(Base):
+    __tablename__ = "supplier_quote_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    version_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    description: Mapped[str]
+    spec_response: Mapped[str | None]
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    unit_code: Mapped[str | None]
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    discount_pct: Mapped[Decimal] = mapped_column(Numeric(7, 4), server_default="0")
+    tax_rate: Mapped[Decimal] = mapped_column(Numeric(7, 4), server_default="0")
+    line_delivery_days: Mapped[int | None]
+    no_bid: Mapped[bool] = mapped_column(server_default="false")
+
+
+class QuoteAttachment(Base):
+    __tablename__ = "quote_attachments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    version_id: Mapped[uuid.UUID]
+    filename: Mapped[str]
+    content_type: Mapped[str]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    storage_key: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class QuoteEvent(Base):
+    __tablename__ = "quote_events"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    quote_id: Mapped[uuid.UUID]
+    version_id: Mapped[uuid.UUID | None]
+    kind: Mapped[str]
+    detail: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
