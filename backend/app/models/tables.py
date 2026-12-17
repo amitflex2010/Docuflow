@@ -264,3 +264,35 @@ class SupplierCategory(Base):
     tenant_id: Mapped[uuid.UUID]
     supplier_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     category_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+
+
+class Requisition(Base):
+    __tablename__ = "purchase_requisitions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    number: Mapped[str | None]
+    title: Mapped[str]
+    requester_id: Mapped[uuid.UUID]
+    department_id: Mapped[uuid.UUID]
+    cost_centre_id: Mapped[uuid.UUID | None]
+    needed_by: Mapped[date | None]
+    priority: Mapped[str] = mapped_column(server_default="normal")
+    justification: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="draft")
+    submitted_at: Mapped[datetime | None]
+    version: Mapped[int] = mapped_column(server_default="1")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RequisitionLine(Base):
+    __tablename__ = "purchase_requisition_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    requisition_id: Mapped[uuid.UUID]
+    line_no: Mapped[int]
+    item_id: Mapped[uuid.UUID | None]
+    description: Mapped[str]
+    quantity: Mapped[Decimal] = mapped_column(Quantity)
+    unit_id: Mapped[uuid.UUID]
+    estimated_unit_price: Mapped[Decimal | None] = mapped_column(Money)
+    specification: Mapped[str | None]

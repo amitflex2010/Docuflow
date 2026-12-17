@@ -73,3 +73,8 @@ def next_number(db: Session, tenant_id: uuid.UUID, series: str, today: date | No
         {"tenant": tenant_id, "series": series, "label": label},
     )
     return f"{PREFIXES[series]}-{label}-{value:04d}"
+
+
+def local_today(db: Session, tenant_id: uuid.UUID) -> date:
+    """Today's date in the organization's own time zone."""
+    return _now().astimezone(ZoneInfo(db.get(Tenant, tenant_id).timezone)).date()
