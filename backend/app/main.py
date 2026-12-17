@@ -2,6 +2,8 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from app.api import approvals, auth, documents, health, invitations, masters, requisitions, settings, suppliers, tenancy
 from app.core.logging import configure_logging
@@ -38,3 +40,9 @@ app.include_router(requisitions.router)
 app.include_router(approvals.router)
 app.include_router(health.router)
 app.include_router(documents.router)
+
+
+@app.exception_handler(DataError)
+async def unstorable_text(request, error: DataError):
+    """Text the database cannot hold (a NUL character, for one) is the caller's mistake, not a crash."""
+    return JSONResponse({"detail": "The text contains characters that cannot be stored."}, status_code=422)

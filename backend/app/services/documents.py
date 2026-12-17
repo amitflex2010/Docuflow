@@ -3,13 +3,28 @@ import uuid
 from collections.abc import Iterable
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.api.deps import TenantContext
 from app.core import queue
 from app.models.tables import AuditLog, Document, Invoice, InvoiceItem, ProcessingJob
 from app.services import files
 from app.services.storage import Storage
+
+
+def _already_uploaded(context: TenantContext, digest: str) -> str | None:
+    """The name of a live document with this exact content, if this organization has one.
+
+    The digest is already in the audit log from each upload, so no new column is needed.
+    A failed document does not count: uploading it again is the natural retry."""
+    return context.db.scalar(
+        text(
+            "SELECT d.filename FROM audit_logs a JOIN documents d ON d.id = (a.detail->>'document_id')::uuid "
+            "AND d.tenant_id = a.tenant_id WHERE a.tenant_id = :t AND a.action = 'document.uploaded' "
+            "AND a.detail->>'sha256' = :h AND d.status <> 'failed' LIMIT 1"
+        ),
+        {"t": context.tenant_id, "h": digest},
+    )
 
 
 def upload(
@@ -20,6 +35,7 @@ def upload(
     accepted: list[Document] = []
     jobs: list[uuid.UUID] = []
     rejected: list[dict] = []
+    seen: dict[str, str] = {}
     for raw_name, data in incoming:
         name = files.clean_filename(raw_name)
         try:
@@ -27,6 +43,12 @@ def upload(
         except files.Rejected as error:
             rejected.append({"filename": name, "reason": error.reason})
             continue
+        digest = hashlib.sha256(data).hexdigest()
+        earlier = seen.get(digest) or _already_uploaded(context, digest)
+        if earlier:
+            rejected.append({"filename": name, "reason": f"This file was already uploaded as {earlier}."})
+            continue
+        seen[digest] = name
         document_id, job_id = uuid.uuid4(), uuid.uuid4()
         key = storage.put(tenant_id, document_id, data, content_type, extension, datetime.now(timezone.utc))
         document = Document(
@@ -48,7 +70,7 @@ def upload(
                 tenant_id=tenant_id,
                 user_id=context.user_id,
                 action="document.uploaded",
-                detail={"document_id": str(document_id), "sha256": hashlib.sha256(data).hexdigest()},
+                detail={"document_id": str(document_id), "sha256": digest},
             )
         )
         accepted.append(document)

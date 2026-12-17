@@ -123,3 +123,44 @@ def test_broker_failure_does_not_fail_the_upload(monkeypatch):
 
     monkeypatch.setattr(queue.celery_app, "send_task", broken)
     queue.enqueue(uuid.uuid4(), uuid.uuid4())  # must not raise
+
+
+def test_the_same_file_twice_is_refused_the_second_time(client, signed_in, enqueued):
+    data = samples.pdf()
+    first = upload(client, ("a.pdf", data, "application/pdf"))
+    assert first.status_code in (200, 201, 202) and len(enqueued) == 1
+    again = upload(client, ("copy of a.pdf", data, "application/pdf"))
+    body = again.json()
+    assert [r["filename"] for r in body["rejected"]] == ["copy of a.pdf"]
+    assert "already uploaded" in body["rejected"][0]["reason"]
+    assert len(enqueued) == 1  # nothing new was queued
+
+
+def test_the_same_file_twice_in_one_request_is_stored_once(client, signed_in, enqueued):
+    data = samples.pdf()
+    body = upload(client, ("a.pdf", data, "application/pdf"), ("b.pdf", data, "application/pdf")).json()
+    assert len(body["rejected"]) == 1 and len(enqueued) == 1
+
+
+def test_a_failed_document_may_be_uploaded_again(client, signed_in, enqueued, owner_engine):
+    data = samples.pdf()
+    tenant_id = upload(client, ("a.pdf", data, "application/pdf")) and signed_in["tenant_id"]
+    with owner_engine.begin() as c:
+        c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": str(tenant_id)})
+        c.execute(text("update documents set status = 'failed'"))
+    assert upload(client, ("a.pdf", data, "application/pdf")).json()["rejected"] == []
+
+
+def test_another_organization_may_upload_the_same_file(client, register, login, enqueued):
+    data = samples.pdf()
+    register("a@x.com", "A Co")
+    register("b@x.com", "B Co")
+    login("a@x.com")
+    upload(client, ("a.pdf", data, "application/pdf"))
+    login("b@x.com")
+    assert upload(client, ("a.pdf", data, "application/pdf")).json()["rejected"] == []
+
+
+@pytest.mark.parametrize("path,body", [("/api/v1/units", {"code": "KG", "name": "Kilo\u0000gram"}), ("/api/v1/departments", {"name": "Sto\u0000res"})])
+def test_a_nul_character_in_a_name_is_a_client_error_not_a_crash(client, signed_in, path, body):
+    assert client.post(path, json=body).status_code == 422
