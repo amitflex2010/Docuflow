@@ -18,10 +18,12 @@ def deliver(to: str, subject: str, body: str) -> None:
         smtp.send_message(message)
 
 
-def send(to: str, subject: str, body: str) -> None:
-    """Deliver, and log instead of raising. Run it after the response is sent."""
+def send(to: str, subject: str, body: str) -> bool:
+    """Deliver, and log instead of raising. Run it after the response is sent. Says whether it went."""
     try:
         deliver(to, subject, body)
+        return True
     except Exception:
         # Neither the address nor the message (which holds a link) is logged.
         log.exception("an email could not be sent")
+        return False

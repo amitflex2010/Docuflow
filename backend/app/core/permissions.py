@@ -18,12 +18,16 @@ PERMISSIONS = frozenset(
         "requisitions.read_all",
         "requisitions.approve",
         "approvals.read",
+        "rfqs.read",
+        "rfqs.manage",
     }
 )
 
 _DOCUMENTS = {"documents.read", "documents.upload", "documents.retry"}
 _READ_MASTERS = {"masters.read", "suppliers.read"}
-_PURCHASING = {"masters.manage", "suppliers.manage", "requisitions.create", "requisitions.read_all"} | _READ_MASTERS
+_PURCHASING = {
+    "masters.manage", "suppliers.manage", "requisitions.create", "requisitions.read_all", "rfqs.read", "rfqs.manage",
+} | _READ_MASTERS
 _REQUESTER = {"requisitions.create"} | _READ_MASTERS
 
 # Later sprints add permissions to these roles as their features arrive.
@@ -40,7 +44,7 @@ SYSTEM_ROLES: dict[str, set[str]] = {
     "accounts_manager": {"members.read"} | _DOCUMENTS | _READ_MASTERS,
     "finance_approver": {"members.read", "documents.read"} | _READ_MASTERS,
     "authorized_payer": {"members.read"} | _READ_MASTERS,
-    "auditor": {"members.read", "documents.read", "audit.read", "requisitions.read_all"} | _READ_MASTERS,
+    "auditor": {"members.read", "documents.read", "audit.read", "requisitions.read_all", "rfqs.read"} | _READ_MASTERS,
 }
 
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { documentsApi, type DocumentDetail, type DocumentRow } from "../services/api";
 
 const STATUS: Record<string, string> = {
@@ -46,12 +46,19 @@ export default function Documents({ canUpload, pollMs = 3000 }: { canUpload: boo
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
 
+  // The message a failed refresh put up, so only that message is cleared when one works.
+  const refreshError = useRef("");
   const report = (problem: unknown) => setError((problem as Error).message);
 
   const refresh = useCallback(async () => {
     try {
       setRows(await documentsApi.list());
+      // A message from an earlier failed refresh is stale once a refresh works.
+      const mine = refreshError.current;
+      refreshError.current = "";
+      if (mine) setError((current) => (current === mine ? "" : current));
     } catch (problem) {
+      refreshError.current = (problem as Error).message;
       report(problem);
     }
   }, []);

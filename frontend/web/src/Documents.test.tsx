@@ -103,3 +103,19 @@ test("an approver sees neither upload nor retry", async () => {
   expect(screen.queryByLabelText("Invoice files")).toBeNull();
   expect(screen.queryByRole("button", { name: "Process again" })).toBeNull();
 });
+
+test("a failed refresh clears its message once a later refresh succeeds", async () => {
+  let calls = 0;
+  let recovered = false;
+  fakeApi({
+    "GET /api/v1/documents": () => {
+      calls += 1;
+      if (calls > 1 && !recovered) return { status: 500, body: { detail: "The server had a problem." } };
+      return { status: 200, body: [doc(recovered ? "completed" : "processing")] };
+    },
+  });
+  render(<Documents canUpload pollMs={20} />);
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "The server had a problem.");
+  recovered = true;
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});

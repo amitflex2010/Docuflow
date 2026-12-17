@@ -23,3 +23,5 @@ dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr))
 dt { font-size: 0.8rem; color: #5b6673; }
 dd { margin: 0; }
 p[role="alert"] { white-space: pre-line; }
+
+label.check { display: flex; gap: 0.5rem; align-items: center; }

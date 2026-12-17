@@ -10,7 +10,7 @@ from app.core.config import settings
 engine = create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
-_SETTINGS = {"tenant_id": "app.tenant_id", "user_id": "app.user_id"}
+_SETTINGS = {"tenant_id": "app.tenant_id", "user_id": "app.user_id", "supplier_id": "app.supplier_id"}
 
 
 def _apply(connection, values: dict) -> None:
@@ -30,12 +30,42 @@ def get_db() -> Iterator[Session]:
         yield db
 
 
-def set_context(db: Session, *, user_id: uuid.UUID | None = None, tenant_id: uuid.UUID | None = None) -> None:
+def set_context(
+    db: Session,
+    *,
+    user_id: uuid.UUID | None = None,
+    tenant_id: uuid.UUID | None = None,
+    supplier_id: uuid.UUID | None = None,
+) -> None:
     """Tell row-level security who is asking, for this transaction and the ones after it in this session."""
     values = {}
     if user_id is not None:
         values["user_id"] = str(user_id)
     if tenant_id is not None:
         values["tenant_id"] = str(tenant_id)
+    if supplier_id is not None:
+        values["supplier_id"] = str(supplier_id)
     db.info.setdefault("rls", {}).update(values)
     _apply(db.connection(), values)
+
+
+_supplier_sessions: sessionmaker | None = None
+
+
+def get_supplier_db() -> Iterator[Session]:
+    """A session connected as the supplier role: it can reach nothing but RFQ data addressed to the supplier."""
+    global _supplier_sessions
+    if _supplier_sessions is None:
+        if not settings.supplier_database_url:
+            raise RuntimeError("SUPPLIER_DATABASE_URL is not set")
+        _supplier_sessions = sessionmaker(
+            create_engine(settings.supplier_database_url, pool_pre_ping=True, hide_parameters=True),
+            expire_on_commit=False,
+        )
+    with _supplier_sessions() as db:
+        yield db
+
+
+def set_supplier_context(db: Session, tenant_id: uuid.UUID, supplier_id: uuid.UUID) -> None:
+    """Scope this session to one supplier of one organization: the database does the rest."""
+    set_context(db, tenant_id=tenant_id, supplier_id=supplier_id)

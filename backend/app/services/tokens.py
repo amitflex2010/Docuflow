@@ -11,6 +11,7 @@ from app.models.tables import EmailToken
 
 PASSWORD_RESET = "password_reset"
 INVITATION = "invitation"
+SUPPLIER_INVITATION = "supplier_invitation"
 
 
 def _digest(token: str) -> str:
@@ -25,6 +26,7 @@ def issue(
     user_id: uuid.UUID | None = None,
     tenant_id: uuid.UUID | None = None,
     roles: list[str] | None = None,
+    supplier_id: uuid.UUID | None = None,
 ) -> str:
     """Add a token and return the raw value to put in the link. The caller commits."""
     token = secrets.token_urlsafe(32)
@@ -36,6 +38,7 @@ def issue(
             user_id=user_id,
             tenant_id=tenant_id,
             roles=roles,
+            supplier_id=supplier_id,
             expires_at=datetime.now(timezone.utc) + ttl,
         )
     )

@@ -80,6 +80,14 @@ app yet.
 
 Extracted values are not checked yet. Compare them with the original.
 
+## RFQs and the supplier portal
+
+Purchase users turn approved requisitions into RFQs, invite suppliers by email
+(Mailpit shows them at http://localhost:8030 in development) and suppliers answer
+in a separate portal at `/portal`. States, permissions and the one-off database
+role setup for existing volumes are in `docs/rfq-states.md`. `.env` needs
+`DB_SUPPLIER_PASSWORD` (see `.env.example`).
+
 ## Test
 
     docker compose run --rm test
@@ -103,14 +111,16 @@ rebuild with `docker compose build` (for web packages also run
 
 - The organization comes from the server-side session, never from the request.
 - The application connects as `docuflow_app`, which cannot bypass row-level security.
+- The supplier portal connects as `docuflow_supplier`, which can read only the
+  columns and rows of RFQs addressed to its own supplier.
 - Every new tenant-owned table needs `tenant_id`, forced row-level security,
   grants, and a cross-tenant test.
 
 ## Not built yet
 
 Validation, duplicate detection, review and correction, export, automation, MCP,
-billing and malware scanning of uploads. Supplier logins, requisitions and approvals are next (see the Source-to-Pay plan). API rate limiting
-(including on sign-in) is not in place; do not expose this to the internet.
+billing and malware scanning of uploads. Supplier quotes are next (see the Source-to-Pay plan). Only supplier sign-in is rate limited;
+internal sign-in and the rest of the API are not, so do not expose this to the internet.
 
 Object storage is VersityGW. The plan suggested MinIO, whose images are no
 longer published; any S3-compatible service works.

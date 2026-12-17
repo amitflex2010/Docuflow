@@ -199,3 +199,93 @@ export const procurement = {
   changeRoles: (userId: string, roles: string[]) => request<Member>("PUT", `/members/${userId}/roles`, { roles }),
   removeMember: (userId: string) => request<void>("DELETE", `/members/${userId}`),
 };
+
+export type Contact = { id: string; name: string; email: string | null; is_primary: boolean };
+export type SupplierDetail = Supplier & { contacts: Contact[] };
+export type RfqLine = {
+  line_no: number;
+  source_line_no: number | null;
+  description: string;
+  quantity: string;
+  unit_code: string | null;
+  specification: string | null;
+};
+export type Invitation = {
+  id: string;
+  supplier_id: string;
+  supplier_name: string;
+  contact_id: string | null;
+  contact_email: string;
+  status: string;
+  invited_at: string | null;
+  viewed_at: string | null;
+  reminded_at: string | null;
+};
+export type Rfq = {
+  id: string;
+  number: string | null;
+  requisition_id: string;
+  title: string;
+  specification: string | null;
+  delivery_terms: string | null;
+  payment_terms: string | null;
+  deadline: string | null;
+  status: string;
+  version: number;
+  published_at: string | null;
+  closed_at: string | null;
+  lines: RfqLine[];
+  invitations: Invitation[];
+};
+export type RfqInput = {
+  title: string;
+  specification?: string | null;
+  delivery_terms?: string | null;
+  payment_terms?: string | null;
+  deadline: string | null;
+};
+
+export const rfqApi = {
+  list: () => request<Rfq[]>("GET", "/rfqs"),
+  get: (id: string) => request<Rfq>("GET", `/rfqs/${id}`),
+  suppliers: () => request<SupplierDetail[]>("GET", "/suppliers"),
+  create: (requisitionId: string, body: RfqInput & { line_nos: number[] }) =>
+    request<Rfq>("POST", `/requisitions/${requisitionId}/rfqs`, body),
+  update: (id: string, body: RfqInput & { version: number }) => request<Rfq>("PUT", `/rfqs/${id}`, body),
+  invite: (id: string, suppliers: { supplier_id: string; contact_id: string }[]) =>
+    request<Rfq>("PUT", `/rfqs/${id}/invitations`, { suppliers }),
+  publish: (id: string) => request<Rfq>("POST", `/rfqs/${id}/publish`),
+  close: (id: string) => request<Rfq>("POST", `/rfqs/${id}/close`),
+  cancel: (id: string) => request<Rfq>("POST", `/rfqs/${id}/cancel`),
+};
+
+export type PortalMe = { email: string; full_name: string; supplier_name: string; buyer_name: string };
+export type PortalRfqItem = {
+  id: string;
+  number: string | null;
+  title: string;
+  status: string;
+  deadline: string | null;
+  accepting: boolean;
+  invitation_status: string;
+  buyer_name: string;
+};
+export type PortalRfq = PortalRfqItem & {
+  supplier_name: string;
+  specification: string | null;
+  delivery_terms: string | null;
+  payment_terms: string | null;
+  lines: { line_no: number; description: string; quantity: string; unit_code: string | null; specification: string | null }[];
+  attachments: { id: string; filename: string; content_type: string; size_bytes: number }[];
+};
+
+export const portalApi = {
+  me: () => request<PortalMe>("GET", "/portal/me"),
+  accept: (body: { token: string; full_name: string; password: string }) => request<PortalMe>("POST", "/portal/accept", body),
+  login: (email: string, password: string) => request<void>("POST", "/portal/login", { email, password }),
+  logout: () => request<void>("POST", "/portal/logout"),
+  rfqs: () => request<PortalRfqItem[]>("GET", "/portal/rfqs"),
+  rfq: (id: string) => request<PortalRfq>("GET", `/portal/rfqs/${id}`),
+  fileLink: (rfqId: string, attachmentId: string) =>
+    request<{ url: string }>("GET", `/portal/rfqs/${rfqId}/attachments/${attachmentId}/file`),
+};
