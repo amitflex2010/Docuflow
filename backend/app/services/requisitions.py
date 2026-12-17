@@ -6,6 +6,7 @@ from sqlalchemy import delete, func, or_, select
 
 from app.api.deps import TenantContext
 from app.models.tables import AuditLog, Department, DepartmentMember, Item, Requisition, RequisitionLine
+from app.services import approvals
 from app.services import settings as org_settings
 from app.services.masters import Missing, _jsonable, _save
 
@@ -70,8 +71,11 @@ def view(context: TenantContext, requisition: Requisition) -> dict:
     return {**data, "lines": lines, "total_estimate": f"{total:.2f}"}
 
 
-def list_visible(context: TenantContext) -> list[dict]:
-    rows = context.db.scalars(select(Requisition).where(_visible(context)).order_by(Requisition.created_at.desc()))
+def list_visible(context: TenantContext, status: str | None = None) -> list[dict]:
+    query = select(Requisition).where(_visible(context))
+    if status:
+        query = query.where(Requisition.status == status)
+    rows = context.db.scalars(query.order_by(Requisition.created_at.desc()))
     return [view(context, r) for r in rows]
 
 
@@ -185,6 +189,11 @@ def submit(context: TenantContext, requisition_id: uuid.UUID) -> dict:
         requisition.number = org_settings.next_number(context.db, context.tenant_id, "requisition")
     requisition.status = "submitted"
     requisition.submitted_at = context.db.scalar(select(func.now()))
+    try:
+        approvals.start(context, requisition)
+    except approvals.NoApprover:
+        context.db.rollback()
+        raise Invalid("Nobody else can approve this requisition. Ask an owner to give someone the approver role.")
     _audit(context, "requisition.submitted", {"id": str(requisition_id), "number": requisition.number})
     context.db.commit()
     return view(context, requisition)

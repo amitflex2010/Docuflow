@@ -309,3 +309,52 @@ class RequisitionAttachment(Base):
     storage_key: Mapped[str]
     uploaded_by: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ApprovalPolicy(Base):
+    __tablename__ = "approval_policies"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    object_type: Mapped[str]
+    version: Mapped[int]
+    steps: Mapped[list] = mapped_column(JSONB)
+    active: Mapped[bool] = mapped_column(server_default="true")
+
+
+class ApprovalInstance(Base):
+    __tablename__ = "approval_instances"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    object_type: Mapped[str]
+    object_id: Mapped[uuid.UUID]
+    policy_id: Mapped[uuid.UUID]
+    policy_version: Mapped[int]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    decided_at: Mapped[datetime | None]
+
+
+class ApprovalTask(Base):
+    __tablename__ = "approval_tasks"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    instance_id: Mapped[uuid.UUID]
+    step_no: Mapped[int]
+    assignee_user_id: Mapped[uuid.UUID | None]
+    assignee_permission: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    decided_by: Mapped[uuid.UUID | None]
+    decided_at: Mapped[datetime | None]
+    reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Comment(Base):
+    __tablename__ = "comments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    object_type: Mapped[str]
+    object_id: Mapped[uuid.UUID]
+    user_id: Mapped[uuid.UUID | None]
+    body: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

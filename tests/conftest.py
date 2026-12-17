@@ -17,9 +17,15 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 
+from app.core import security
 from app.core.config import settings
 
-TABLES = "requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
+# Password hashing is deliberately slow; tests register and sign in dozens of people.
+from argon2 import PasswordHasher  # noqa: E402
+
+security._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)
+
+TABLES = "comments, approval_tasks, approval_instances, approval_policies, requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")

@@ -30,8 +30,8 @@ def guarded(call):
 
 
 @router.get("", response_model=list[s.RequisitionOut])
-def list_requisitions(context: TenantContext = Depends(can_see)):
-    return requisitions.list_visible(context)
+def list_requisitions(status: str | None = None, context: TenantContext = Depends(can_see)):
+    return requisitions.list_visible(context, status)
 
 
 @router.post("", status_code=201, response_model=s.RequisitionOut)

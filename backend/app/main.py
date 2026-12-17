@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import auth, documents, health, invitations, masters, requisitions, settings, suppliers, tenancy
+from app.api import approvals, auth, documents, health, invitations, masters, requisitions, settings, suppliers, tenancy
 from app.core.logging import configure_logging
 from app.middleware.body_limit import BodyLimit
 from app.middleware.origin import check_origin
@@ -35,5 +35,6 @@ app.include_router(settings.router)
 app.include_router(masters.router)
 app.include_router(suppliers.router)
 app.include_router(requisitions.router)
+app.include_router(approvals.router)
 app.include_router(health.router)
 app.include_router(documents.router)
