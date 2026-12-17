@@ -136,3 +136,11 @@ def test_invitation_and_joining_are_audited(client, org, mailbox, login):
     login("a@x.com")
     actions = [e["action"] for e in client.get("/api/v1/audit-logs").json()]
     assert "member.invited" in actions and "member.joined" in actions
+
+
+def test_signed_in_person_opening_a_new_persons_link_becomes_the_new_person(client, org, mailbox):
+    invite(client, "new@x.com", ["auditor"])
+    token = invite_token(mailbox[0][2])
+    # Still signed in as the owner who sent it.
+    assert accept(client, token, full_name="Nina", password="a good long password").status_code == 204
+    assert client.get("/api/v1/auth/me").json()["user"]["email"] == "new@x.com"

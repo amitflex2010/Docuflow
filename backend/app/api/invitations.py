@@ -61,7 +61,8 @@ def accept(
     except invitations.AlreadyMember:
         db.rollback()
         raise HTTPException(409, "You already belong to this organization.")
-    if signed_in is None:
+    # A newly created account gets its own session, even if someone else was signed in.
+    if signed_in is None or signed_in.id != user_id:
         token = sessions.create_session(db, user_id, tenant_id)
         db.commit()
         _set_cookie(response, token)
