@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { rfqApi, type Rfq } from "../services/api";
 import RfqForm from "./RfqForm";
+import RfqQuotes, { AllowRevision, Clarifications } from "./RfqQuotes";
 
 const label = (status: string) => status.replace(/_/g, " ");
 const when = (instant: string | null) => (instant ? new Date(instant).toLocaleString() : "not set");
@@ -129,9 +130,19 @@ function Detail({
           {rfq.invitations.map((i) => (
             <li key={i.id}>
               {i.supplier_name} <small>{label(i.status)}</small>
+              {i.revision_until && new Date(i.revision_until) > new Date() && <small> · may revise until {when(i.revision_until)}</small>}{" "}
+              {canManage && (rfq.status === "published" || rfq.status === "closed") && i.status !== "declined" && (
+                <AllowRevision rfq={rfq} invitation={i} onChanged={onChanged} />
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {(rfq.status === "published" || rfq.status === "closed") && (
+        <>
+          <RfqQuotes rfq={rfq} />
+          <Clarifications rfq={rfq} canManage={canManage} />
+        </>
       )}
       {error && <p role="alert">{error}</p>}
       {canManage && rfq.status === "draft" && (

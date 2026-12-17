@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, portalApi, type PortalMe, type PortalRfq, type PortalRfqItem } from "../services/api";
 import AuthForm from "./AuthForm";
+import PortalQuote, { PortalClarifications } from "./PortalQuote";
 
 const when = (instant: string | null) => (instant ? new Date(instant).toLocaleString() : "not set");
 const state = (r: { status: string; accepting: boolean }) => (r.accepting ? "open" : r.status === "published" ? "closed" : r.status);
@@ -114,9 +115,22 @@ function List({ onOpen }: { onOpen: (id: string) => void }) {
 function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const [rfq, setRfq] = useState<PortalRfq | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => {
+  const reload = useCallback(() => {
     portalApi.rfq(id).then(setRfq, (problem) => setError((problem as Error).message));
   }, [id]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  async function decline() {
+    setError("");
+    try {
+      await portalApi.decline(id);
+      reload();
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  }
 
   async function download(attachmentId: string) {
     try {
@@ -163,6 +177,15 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
                 ))}
               </ul>
             </>
+          )}
+          <PortalQuote rfq={rfq} />
+          <PortalClarifications rfq={rfq} />
+          {rfq.accepting && ["invited", "viewed"].includes(rfq.invitation_status) && (
+            <p>
+              <button type="button" onClick={decline}>
+                Decline to quote
+              </button>
+            </p>
           )}
         </>
       )}
