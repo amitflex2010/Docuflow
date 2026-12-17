@@ -37,8 +37,8 @@
 
 **Files:** Modify `backend/app/repositories/members.py`, `services/members.py`, `services/invitations.py`, `api/invitations.py`, `api/auth.py`, `services/tokens.py`. Test `tests/integration/test_review_findings.py` (append).
 
-- [ ] Failing tests: (a) an existing person accepting an invitation has the new organization as their active one; (b) more than 3 reset links requested for one address within an hour send no further email but answer identically; more than 10 invitations to one address per day answer 429; (c) `set_roles` and `remove_member` take the owner locks before the member lock (assert call order with a spy).
-- [ ] Implement: accept sets `session.active_tenant_id`; count unused unexpired tokens per `(purpose, email)` in `tokens.recent(db, purpose, email, since)`; lock owners first, in `user_id` order.
+- [ ] Failing tests: (d) after a commit, reading a row protected by row-level security in the same session still works (the tenant and user context are kept in `session.info` and re-applied by an `after_begin` listener; `tenant_context` still sets only the tenant); (e) failed email sends no longer log the recipient address; (a) an existing person accepting an invitation has the new organization as their active one; (b) more than 3 reset links requested for one address within an hour send no further email but answer identically; more than 10 invitations to one address per day answer 429; (c) `set_roles` and `remove_member` take the owner locks before the member lock (assert call order with a spy).
+- [ ] Implement: `set_context` stores ids in `session.info` and `core/db.py` re-applies them on each new transaction (then the manual `set_context` calls after commit in `api/tenancy.py` and `services/settings.py` can go); log only that a send failed; accept sets `session.active_tenant_id`; count unused unexpired tokens per `(purpose, email)` in `tokens.recent(db, purpose, email, since)`; lock owners first, in `user_id` order.
 - [ ] Commit `fix: pick up deferred access items`.
 
 ### Task 2: Item, unit, department and cost-centre masters
@@ -91,6 +91,7 @@
 **Files:** Create `pages/Requisitions.tsx`, `pages/RequisitionForm.tsx`, `pages/Approvals.tsx`, `pages/Masters.tsx`; modify `Dashboard.tsx`, `services/api.ts`, tests `Requisitions.test.tsx`.
 
 - [ ] Failing tests: list and create with two lines; submit; inbox shows a task and approving it clears it; reject without a reason is blocked in the form; screens appear only with the matching permission; masters screen creates a supplier and an item.
+- [ ] Also: the People list on Settings can change and remove roles (API exists; picks up that deferred item). Failing test first.
 - [ ] Implement (tabs in `Dashboard`, no router library); run web tests and build; commit `feat: sprint 2 screens`.
 
 ### Task 8: Documentation and live check
@@ -101,4 +102,4 @@
 
 ## Deferred
 
-Budget checks, multi-stage and configurable approvals (Sprint 10), AI suggestions, supplier portal login (Sprint 3), notifications by email for approvals (needs the event queue, Sprint 3), role editing screen, remaining Phase 1 and 2 items.
+Budget checks, multi-stage and configurable approvals (Sprint 10), AI suggestions, supplier portal login (Sprint 3), email notifications for approvals (event queue, Sprint 3). Scheduled: document list error persisting, duplicate uploads, NUL in names (Sprint 3); orphaned file after failed DB write, dead worker retry delay (Sprint 4, when the document engine is reused); expired session purge, app role writing tenants/users, rate limits on sign-in, test packages in the runtime image (Sprint 12 hardening).
