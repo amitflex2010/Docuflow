@@ -45,6 +45,8 @@
 
 **Files:** Create `database/migrations/versions/0006_masters.py`, `services/masters.py`, `schemas/masters.py`, `api/masters.py`; modify `models/tables.py`, `core/permissions.py`, `main.py`, `tests/conftest.py` (`TABLES`). Tests `test_masters.py`.
 
+**Also:** one guard test, `test_every_tenant_table_has_forced_row_security`, finds every table with a `tenant_id` column in `information_schema` and asserts forced row-level security, with `email_tokens` the only exception. Department heads and members use composite keys to `tenant_users` (`departments`: `FOREIGN KEY (tenant_id, head_user_id) REFERENCES tenant_users (tenant_id, user_id) ON DELETE SET NULL (head_user_id)`; `department_members` the same with `ON DELETE CASCADE`), so removing a member clears their headship. `core/permissions.py` gains `roles_granting(permission) -> list[str]` (unit-tested) for queries such as `roles && ARRAY[...]`.
+
 **Interfaces:** tables `units(code, name)`, `item_categories(name)`, `items(code, name, description, category_id, unit_id, active)`, `departments(name, head_user_id, active)`, `department_members(department_id, user_id)`, `cost_centres(code, name, active)`; unique `(tenant_id, code)` where a code exists; composite foreign keys `(tenant_id, x_id)`. Endpoints, all under `/api/v1`: `GET/POST /units`, `/item-categories`, `/items`, `/departments`, `/cost-centres`; `PUT /{id}`; `PUT /departments/{id}/members {user_ids}` (members must belong to the organization). Read needs `masters.read`; writes `masters.manage`.
 
 - [ ] Failing tests: create and list each; duplicate code 409; item with another organization's unit refused; department head must be a member; other organization cannot see rows (row-level security, per table); read-only roles refused writes; each write audited.
@@ -72,6 +74,8 @@
 
 **Files:** Create `0009_requisition_attachments.py`, `services/attachments.py`; modify `api/requisitions.py`, `services/files.py` (allow `.xlsx`, refuse `.xlsm`), `models/tables.py`. Tests `test_attachments.py`.
 
+**Also:** `middleware/body_limit.py` allows the large limit for `/api/v1/documents` and `/api/v1/requisitions/{id}/attachments`, and only when a session cookie is present (picks up the deferred signed-out large-upload item); test with a multi-MB file through `TestClient`. `files.py` takes the allowed types as a parameter: `/documents` keeps refusing `.xlsx`. A workbook is accepted only if it is a zip containing `xl/workbook.xml` and no `vbaProject.bin`; a macro file renamed to `.xlsx` is refused.
+
 **Interfaces:** `requisition_attachments(requisition_id, filename, content_type, size_bytes, storage_key, uploaded_by)`; `POST /requisitions/{id}/attachments`, `GET /requisitions/{id}/attachments`, `GET /requisitions/{id}/attachments/{aid}/file` (signed link), `DELETE` while editable.
 
 - [ ] Failing tests: upload and list; `.xlsm` and over-size and 11th file refused; link works only for someone who may see the requisition; another organization's id 404; delete refused after submit; a file whose bytes do not match its extension refused.
@@ -80,6 +84,8 @@
 ### Task 6: Approvals
 
 **Files:** Create `0010_approvals.py`, `services/approvals.py`, `schemas/approvals.py`, `api/approvals.py`; modify `services/requisitions.py` (submit starts approval), `models/tables.py`, `main.py`, `conftest.py`. Tests `test_approvals.py`.
+
+**Also:** `UNIQUE (tenant_id, object_type, version)` and lazy seeding with `ON CONFLICT DO NOTHING` then select (test two concurrent first submits). At decision time the decider must still hold `requisitions.approve`; a department head without it counts as "no head" for routing. Inbox and fallback queries use `roles_granting`. Comments check the person can see the parent requisition first (a stranger posting gets 404).
 
 **Interfaces:** `approval_policies(object_type, version, steps jsonb, active)` (v1 seeded per organization lazily, not by migration), `approval_instances(object_type, object_id, policy_version, status)`, `approval_tasks(instance_id, step_no, assignee_user_id, assignee_permission, status, decided_by, decided_at, reason)`, `comments(object_type, object_id, user_id, body)`. `GET /approvals/inbox`, `POST /approvals/tasks/{id}/approve|reject|return {reason}`, `GET/POST /requisitions/{id}/comments`. Approve moves the requisition to `approved`, reject to `rejected`, return to `returned` (requester edits and resubmits, which opens a new instance).
 
