@@ -28,8 +28,8 @@ const invoice = {
 
 function routes(status: string, extra: Record<string, () => Reply> = {}, inv: unknown = null, error: string | null = null) {
   return {
-    "GET /api/documents": () => ({ status: 200, body: [doc(status, error)] }),
-    "GET /api/documents/d1": () => ({
+    "GET /api/v1/documents": () => ({ status: 200, body: [doc(status, error)] }),
+    "GET /api/v1/documents/d1": () => ({
       status: 200,
       body: {
         document: doc(status, error),
@@ -37,7 +37,7 @@ function routes(status: string, extra: Record<string, () => Reply> = {}, inv: un
         invoice: inv,
       },
     }),
-    "GET /api/documents/d1/file": () => ({ status: 200, body: { url: "http://files.example/signed" } }),
+    "GET /api/v1/documents/d1/file": () => ({ status: 200, body: { url: "http://files.example/signed" } }),
     ...extra,
   };
 }
@@ -47,7 +47,7 @@ const file = (name: string) => new File(["%PDF-1"], name, { type: "application/p
 test("uploading sends the chosen files and shows why one was refused", async () => {
   const calls = fakeApi(
     routes("queued", {
-      "POST /api/documents": () => ({
+      "POST /api/v1/documents": () => ({
         status: 422,
         body: { documents: [], rejected: [{ filename: "x.pdf", reason: "Only PDF, PNG and JPEG files are accepted." }] },
       }),
@@ -58,13 +58,13 @@ test("uploading sends the chosen files and shows why one was refused", async () 
   await user.upload(await screen.findByLabelText("Invoice files"), [file("a.pdf"), file("x.pdf")]);
   await user.click(screen.getByRole("button", { name: "Upload" }));
   expect((await screen.findByRole("alert")).textContent).toContain("x.pdf: Only PDF, PNG and JPEG files are accepted.");
-  const sent = calls.find((c) => c.key === "POST /api/documents")!.body as FormData;
+  const sent = calls.find((c) => c.key === "POST /api/v1/documents")!.body as FormData;
   expect(sent.getAll("files").map((f) => (f as File).name)).toEqual(["a.pdf", "x.pdf"]);
 });
 
 test("the list refreshes while a document is still being processed", async () => {
   let status = "processing";
-  fakeApi({ "GET /api/documents": () => ({ status: 200, body: [doc(status)] }) });
+  fakeApi({ "GET /api/v1/documents": () => ({ status: 200, body: [doc(status)] }) });
   render(<Documents canUpload pollMs={20} />);
   expect(await screen.findByText("Processing")).toBeTruthy();
   status = "completed";
@@ -86,12 +86,12 @@ test("opening a document shows history, fields, line items and the original", as
 });
 
 test("a failed document can be processed again", async () => {
-  const calls = fakeApi(routes("failed", { "POST /api/documents/d1/retry": () => ({ status: 202, body: null }) }, null, "Nope."));
+  const calls = fakeApi(routes("failed", { "POST /api/v1/documents/d1/retry": () => ({ status: 202, body: null }) }, null, "Nope."));
   const user = userEvent.setup();
   render(<Documents canUpload />);
   await user.click(await screen.findByRole("button", { name: "bill.pdf" }));
   await user.click(await screen.findByRole("button", { name: "Process again" }));
-  await waitFor(() => expect(calls.some((c) => c.key === "POST /api/documents/d1/retry")).toBe(true));
+  await waitFor(() => expect(calls.some((c) => c.key === "POST /api/v1/documents/d1/retry")).toBe(true));
 });
 
 test("an approver sees neither upload nor retry", async () => {

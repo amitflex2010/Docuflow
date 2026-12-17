@@ -10,7 +10,7 @@ from app.repositories import members
 from app.schemas.tenancy import AuditLogOut, MemberOut, NewOrganization, OrganizationRef, SwitchTenant
 from app.services import accounts
 
-router = APIRouter(prefix="/api", tags=["organizations"])
+router = APIRouter(prefix="/api/v1", tags=["organizations"])
 
 
 @router.get("/members", response_model=list[MemberOut])

@@ -8,7 +8,7 @@ from app.models.tables import AuthSession, User
 from app.schemas.auth import LoginRequest, MeResponse, OrganizationOut, RegisterRequest, RegisterResponse, UserOut
 from app.services import accounts, sessions
 
-router = APIRouter(prefix="/api/auth", tags=["auth"])
+router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 
 def _set_cookie(response: Response, token: str) -> None:

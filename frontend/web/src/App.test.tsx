@@ -14,7 +14,7 @@ type Reply = { status: number; body?: unknown };
 /** Stand-in for the API: each "METHOD path" maps to a function returning the reply. */
 function fakeApi(routes: Record<string, () => Reply>) {
   const calls: { key: string; body: unknown }[] = [];
-  routes = { "GET /api/documents": () => ({ status: 200, body: [] }), ...routes };
+  routes = { "GET /api/v1/documents": () => ({ status: 200, body: [] }), ...routes };
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
     const key = `${init.method ?? "GET"} ${path}`;
     calls.push({ key, body: init.body ? JSON.parse(init.body as string) : undefined });
@@ -27,7 +27,7 @@ function fakeApi(routes: Record<string, () => Reply>) {
 const signedOut = { status: 401, body: { detail: "Sign in to continue." } };
 
 test("a signed-out visitor sees the sign-in form", async () => {
-  fakeApi({ "GET /api/auth/me": () => signedOut });
+  fakeApi({ "GET /api/v1/auth/me": () => signedOut });
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
 });
@@ -35,8 +35,8 @@ test("a signed-out visitor sees the sign-in form", async () => {
 test("registering shows the dashboard with the organization name", async () => {
   let registered = false;
   const calls = fakeApi({
-    "GET /api/auth/me": () => (registered ? { status: 200, body: me } : signedOut),
-    "POST /api/auth/register": () => {
+    "GET /api/v1/auth/me": () => (registered ? { status: 200, body: me } : signedOut),
+    "POST /api/v1/auth/register": () => {
       registered = true;
       return { status: 201, body: { user_id: "u1", tenant_id: "t1" } };
     },
@@ -50,7 +50,7 @@ test("registering shows the dashboard with the organization name", async () => {
   await user.type(screen.getByLabelText("Password"), "correct horse battery");
   await user.click(screen.getByRole("button", { name: "Create account" }));
   expect(await screen.findByRole("heading", { name: "Asha Traders" })).toBeTruthy();
-  expect(calls.find((c) => c.key === "POST /api/auth/register")?.body).toEqual({
+  expect(calls.find((c) => c.key === "POST /api/v1/auth/register")?.body).toEqual({
     full_name: "Asha",
     organization_name: "Asha Traders",
     email: "a@x.com",
@@ -60,8 +60,8 @@ test("registering shows the dashboard with the organization name", async () => {
 
 test("a refused sign-in shows the server's message", async () => {
   fakeApi({
-    "GET /api/auth/me": () => signedOut,
-    "POST /api/auth/login": () => ({ status: 401, body: { detail: "Email or password is incorrect." } }),
+    "GET /api/v1/auth/me": () => signedOut,
+    "POST /api/v1/auth/login": () => ({ status: 401, body: { detail: "Email or password is incorrect." } }),
   });
   const user = userEvent.setup();
   render(<App />);
@@ -75,8 +75,8 @@ test("choosing another organization switches the session", async () => {
   let active = "t1";
   const organizations = [...me.organizations, { id: "t2", name: "Asha Exports", role: "owner" }];
   const calls = fakeApi({
-    "GET /api/auth/me": () => ({ status: 200, body: { ...me, active_tenant_id: active, organizations } }),
-    "PUT /api/session/tenant": () => {
+    "GET /api/v1/auth/me": () => ({ status: 200, body: { ...me, active_tenant_id: active, organizations } }),
+    "PUT /api/v1/session/tenant": () => {
       active = "t2";
       return { status: 204 };
     },
@@ -85,14 +85,14 @@ test("choosing another organization switches the session", async () => {
   render(<App />);
   await user.selectOptions(await screen.findByLabelText("Organization"), "t2");
   expect(await screen.findByRole("heading", { name: "Asha Exports" })).toBeTruthy();
-  expect(calls.find((c) => c.key === "PUT /api/session/tenant")?.body).toEqual({ tenant_id: "t2" });
+  expect(calls.find((c) => c.key === "PUT /api/v1/session/tenant")?.body).toEqual({ tenant_id: "t2" });
 });
 
 test("signing out returns to the sign-in form", async () => {
   let signedIn = true;
   fakeApi({
-    "GET /api/auth/me": () => (signedIn ? { status: 200, body: me } : signedOut),
-    "POST /api/auth/logout": () => {
+    "GET /api/v1/auth/me": () => (signedIn ? { status: 200, body: me } : signedOut),
+    "POST /api/v1/auth/logout": () => {
       signedIn = false;
       return { status: 204 };
     },

@@ -16,7 +16,7 @@ export class ApiError extends Error {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`/api/v1${path}`, {
       method,
       // The browser sets the multipart boundary for FormData itself.
       headers: body === undefined || body instanceof FormData ? undefined : { "Content-Type": "application/json" },

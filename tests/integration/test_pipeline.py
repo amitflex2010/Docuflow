@@ -35,7 +35,7 @@ class Fake:
 
 @pytest.fixture
 def queued(client, signed_in, enqueued):
-    client.post("/api/documents", files=[("files", ("a.pdf", samples.pdf(), "application/pdf"))])
+    client.post("/api/v1/documents", files=[("files", ("a.pdf", samples.pdf(), "application/pdf"))])
     [(tenant_id, job_id)] = enqueued
     enqueued.clear()
     return tenant_id, job_id

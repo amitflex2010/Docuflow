@@ -7,7 +7,7 @@ from app.schemas.documents import DocumentDetail, DocumentOut, FileLink, UploadR
 from app.services import documents, files
 from app.services.storage import Storage, get_storage
 
-router = APIRouter(prefix="/api/documents", tags=["documents"])
+router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 can_upload = require_role("owner", "admin", "accountant")
 
 

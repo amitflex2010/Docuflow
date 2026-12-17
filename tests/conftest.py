@@ -86,7 +86,7 @@ def register(client):
 
     def _register(email="a@x.com", organization="Asha Traders", password="correct horse battery"):
         response = client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={"email": email, "password": password, "full_name": email, "organization_name": organization},
         )
         assert response.status_code == 201, response.text
@@ -100,7 +100,7 @@ def register(client):
 def login(client):
     def _login(email="a@x.com", password="correct horse battery"):
         client.cookies.clear()
-        response = client.post("/api/auth/login", json={"email": email, "password": password})
+        response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
         assert response.status_code == 204, response.text
         return client.cookies["docuflow_session"]
 

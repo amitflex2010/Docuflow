@@ -9,7 +9,7 @@ from app.models.tables import AuditLog, Document, ProcessingJob
 
 
 def upload(client, *files, **kwargs):
-    return client.post("/api/documents", files=[("files", f) for f in files], **kwargs)
+    return client.post("/api/v1/documents", files=[("files", f) for f in files], **kwargs)
 
 
 def rows(tenant_id, model):
@@ -73,7 +73,7 @@ def test_more_than_20_files_is_refused(client, signed_in):
 
 def test_oversized_request_is_refused_by_declared_length(client, signed_in):
     response = client.post(
-        "/api/documents",
+        "/api/v1/documents",
         content=b"x",
         headers={"Content-Length": str(300 * 1024 * 1024), "Content-Type": "multipart/form-data; boundary=b"},
     )
@@ -87,12 +87,12 @@ def test_oversized_streamed_body_is_cut_off(client, signed_in):
             yield b"0" * (1024 * 1024)
         yield b"\r\n--b--\r\n"
 
-    response = client.post("/api/documents", content=stream(), headers={"Content-Type": "multipart/form-data; boundary=b"})
+    response = client.post("/api/v1/documents", content=stream(), headers={"Content-Type": "multipart/form-data; boundary=b"})
     assert response.status_code == 413
 
 
 def test_other_endpoints_refuse_large_bodies(client):
-    response = client.post("/api/auth/login", content=b"x" * (2 * 1024 * 1024))
+    response = client.post("/api/v1/auth/login", content=b"x" * (2 * 1024 * 1024))
     assert response.status_code == 413
 
 

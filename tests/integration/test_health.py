@@ -47,10 +47,10 @@ def test_ready_reports_down_dependency(client):
 def test_request_log_has_no_secrets(client, register, login, log_output):
     register()
     token = login()
-    response = client.get("/api/auth/me?secret=hunter2")
+    response = client.get("/api/v1/auth/me?secret=hunter2")
     text = log_output.getvalue()
     line = json.loads(text.strip().splitlines()[-1])
-    assert line["method"] == "GET" and line["path"] == "/api/auth/me" and line["status"] == 200
+    assert line["method"] == "GET" and line["path"] == "/api/v1/auth/me" and line["status"] == 200
     assert line["request_id"] == response.headers["X-Request-ID"]
     assert line["duration_ms"] >= 0
     for secret in ("correct horse battery", token, "hunter2"):
@@ -58,7 +58,7 @@ def test_request_log_has_no_secrets(client, register, login, log_output):
 
 
 def test_refused_requests_are_logged(client, log_output):
-    client.post("/api/auth/logout", headers={"Origin": "http://evil.example"})
+    client.post("/api/v1/auth/logout", headers={"Origin": "http://evil.example"})
     assert json.loads(log_output.getvalue().strip().splitlines()[-1])["status"] == 403
 
 

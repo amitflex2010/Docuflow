@@ -15,7 +15,7 @@ def payload(**overrides):
 
 
 def test_register_creates_user_and_organization(client, owner_engine):
-    response = client.post("/api/auth/register", json=payload())
+    response = client.post("/api/v1/auth/register", json=payload())
     assert response.status_code == 201
     body = response.json()
     with owner_engine.connect() as c:
@@ -32,8 +32,8 @@ def test_register_creates_user_and_organization(client, owner_engine):
 
 
 def test_duplicate_email_ignores_case_and_spaces(client, owner_engine):
-    assert client.post("/api/auth/register", json=payload()).status_code == 201
-    again = client.post("/api/auth/register", json=payload(email=" A@X.com "))
+    assert client.post("/api/v1/auth/register", json=payload()).status_code == 201
+    again = client.post("/api/v1/auth/register", json=payload(email=" A@X.com "))
     assert again.status_code == 409
     with owner_engine.connect() as c:
         assert c.scalar(text("select count(*) from users")) == 1
@@ -51,4 +51,4 @@ def test_duplicate_email_ignores_case_and_spaces(client, owner_engine):
     ],
 )
 def test_invalid_input_rejected(client, overrides):
-    assert client.post("/api/auth/register", json=payload(**overrides)).status_code == 422
+    assert client.post("/api/v1/auth/register", json=payload(**overrides)).status_code == 422

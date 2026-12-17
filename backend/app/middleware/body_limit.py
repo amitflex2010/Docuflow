@@ -16,7 +16,7 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = UPLOAD_LIMIT if scope["path"] == "/api/documents" else DEFAULT_LIMIT
+        limit = UPLOAD_LIMIT if scope["path"] == "/api/v1/documents" else DEFAULT_LIMIT
         declared = dict(scope["headers"]).get(b"content-length", b"")
         if declared.isdigit() and int(declared) > limit:
             return await JSONResponse({"detail": TOO_LARGE}, status_code=413)(scope, receive, send)
