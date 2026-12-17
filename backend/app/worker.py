@@ -21,7 +21,7 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
     task_soft_time_limit=540,
-    task_time_limit=600,
+    task_time_limit=queue.TASK_TIME_LIMIT,
     beat_schedule={
         "sweep-stale-jobs": {"task": "sweep_stale_jobs", "schedule": 300.0},
         "send-rfq-reminders": {"task": "send_rfq_reminders", "schedule": 3600.0},

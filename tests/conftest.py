@@ -182,3 +182,43 @@ def team(client, register, login, add_member):
     client.put(f"/api/v1/departments/{dept['id']}/members", json={"user_ids": [people["req"]["user_id"], people["head"]["user_id"]]})
     client.put(f"/api/v1/departments/{other_dept['id']}/members", json={"user_ids": [people["other"]["user_id"]]})
     return {"as": as_user, "people": people, "unit": unit, "item": item, "cost": cost, "dept": dept, "other_dept": other_dept, "tenant": tenant}
+
+
+@pytest.fixture
+def storage_spy(monkeypatch):
+    """Record every object stored and deleted, while still really doing both."""
+    from app.services.storage import Storage
+
+    seen = {"put": [], "delete": []}
+    put, delete = Storage.put, Storage.delete
+
+    def spy_put(self, tenant_id, object_id, *args, **kwargs):
+        key = put(self, tenant_id, object_id, *args, **kwargs)
+        seen["put"].append(key)
+        return key
+
+    def spy_delete(self, tenant_id, key):
+        seen["delete"].append(key)
+        return delete(self, tenant_id, key)
+
+    monkeypatch.setattr(Storage, "put", spy_put)
+    monkeypatch.setattr(Storage, "delete", spy_delete)
+    return seen
+
+
+@pytest.fixture
+def failing_commit(monkeypatch):
+    """Make the next database commit fail, as a lost connection or a constraint would."""
+    from sqlalchemy.orm import Session
+
+    original = Session.commit
+    armed = {"on": False}
+
+    def commit(self):
+        if armed["on"]:
+            armed["on"] = False
+            raise RuntimeError("database went away")
+        return original(self)
+
+    monkeypatch.setattr(Session, "commit", commit)
+    return lambda: armed.update(on=True)

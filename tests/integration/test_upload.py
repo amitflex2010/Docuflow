@@ -164,3 +164,11 @@ def test_another_organization_may_upload_the_same_file(client, register, login, 
 @pytest.mark.parametrize("path,body", [("/api/v1/units", {"code": "KG", "name": "Kilo\u0000gram"}), ("/api/v1/departments", {"name": "Sto\u0000res"})])
 def test_a_nul_character_in_a_name_is_a_client_error_not_a_crash(client, signed_in, path, body):
     assert client.post(path, json=body).status_code == 422
+
+
+def test_a_failed_database_write_leaves_no_stored_file(client, signed_in, storage_spy, failing_commit):
+    failing_commit()
+    with pytest.raises(RuntimeError):
+        upload(client, ("a.pdf", samples.pdf(), "application/pdf"), ("b.png", samples.image("PNG"), "image/png"))
+    assert len(storage_spy["put"]) == 2
+    assert sorted(storage_spy["delete"]) == sorted(storage_spy["put"])

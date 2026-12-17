@@ -41,6 +41,17 @@ def _audit(context: TenantContext, action: str, requisition_id: uuid.UUID, attac
 def add(
     context: TenantContext, storage: Storage, requisition_id: uuid.UUID, incoming: Iterable[tuple[str, bytes]]
 ) -> tuple[list[RequisitionAttachment], list[dict]]:
+    """Store each acceptable file. A failed write removes whatever was stored for it."""
+    stored: list[str] = []
+    try:
+        return _add(context, storage, requisition_id, incoming, stored)
+    except BaseException:
+        context.db.rollback()
+        files.discard(storage, context.tenant_id, stored)  # nothing points at these objects any more
+        raise
+
+
+def _add(context, storage, requisition_id, incoming, stored):
     _editable_by_me(context, requisition_id)
     existing = context.db.scalar(
         select(func.count())
@@ -61,6 +72,7 @@ def add(
             continue
         attachment_id = uuid.uuid4()
         key = storage.put(context.tenant_id, attachment_id, data, content_type, extension, datetime.now(timezone.utc))
+        stored.append(key)
         attachment = RequisitionAttachment(
             id=attachment_id,
             tenant_id=context.tenant_id,

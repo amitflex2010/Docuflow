@@ -7,6 +7,9 @@ from app.core.config import settings
 
 logger = logging.getLogger("docuflow.queue")
 
+# A job is killed after this long; its lock outlives that by a minute, so a dead worker costs about 11 minutes.
+TASK_TIME_LIMIT = 600
+
 celery_app = Celery("docuflow", broker=settings.redis_url)
 celery_app.conf.broker_transport_options = {"socket_connect_timeout": 2, "socket_timeout": 5}
 

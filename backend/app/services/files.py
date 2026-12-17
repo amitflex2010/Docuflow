@@ -1,8 +1,10 @@
 """Decide what an uploaded file is from its bytes, never from what the client says."""
 import io
+import logging
 import unicodedata
 import zipfile
 
+log = logging.getLogger("docuflow.files")
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_FILES = 20
 
@@ -63,3 +65,15 @@ def sniff(filename: str, data: bytes, allow: tuple[str, ...] = DOCUMENT_TYPES) -
         _check_workbook(filename, data)
         return "xlsx", XLSX_TYPE
     raise Rejected("Only PDF, PNG and JPEG files are accepted." if "xlsx" not in allow else "Only PDF, PNG, JPEG and Excel (.xlsx) files are accepted.")
+
+
+def discard(storage, tenant_id, keys) -> None:
+    """Remove objects stored for a write that then failed. Never raises: the original error matters more.
+
+    Neither the key nor the file name is logged."""
+    for key in keys:
+        try:
+            storage.delete(tenant_id, key)
+        except Exception:
+            log.warning("a stored file could not be removed after a failed write")
+

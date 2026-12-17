@@ -137,3 +137,10 @@ def test_removing_an_attachment_deletes_the_stored_file(client, team, draft, own
     assert client.delete(f"/api/v1/requisitions/{draft['id']}/attachments/{attachment['id']}").status_code == 204
     with pytest.raises(Exception):
         storage.get(team["tenant"], key)
+
+
+def test_a_failed_database_write_leaves_no_stored_attachment(client, draft, storage_spy, failing_commit):
+    failing_commit()
+    with pytest.raises(RuntimeError):
+        attach(client, draft, ("quote.pdf", samples.pdf()))
+    assert len(storage_spy["put"]) == 1 and storage_spy["delete"] == storage_spy["put"]
