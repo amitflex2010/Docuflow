@@ -2,13 +2,15 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
-from app.api.deps import TenantContext, require_role, tenant_context
+from app.api.deps import TenantContext, require
 from app.schemas.documents import DocumentDetail, DocumentOut, FileLink, UploadResult
 from app.services import documents, files
 from app.services.storage import Storage, get_storage
 
-router = APIRouter(prefix="/api/documents", tags=["documents"])
-can_upload = require_role("owner", "admin", "accountant")
+router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
+can_upload = require("documents.upload")
+can_retry = require("documents.retry")
+can_read = require("documents.read")
 
 
 @router.post("", status_code=201, response_model=UploadResult)
@@ -33,12 +35,12 @@ def _missing():
 
 
 @router.get("", response_model=list[DocumentOut])
-def list_documents(context: TenantContext = Depends(tenant_context)):
+def list_documents(context: TenantContext = Depends(can_read)):
     return documents.recent(context)
 
 
 @router.get("/{document_id}", response_model=DocumentDetail)
-def get_document(document_id: uuid.UUID, context: TenantContext = Depends(tenant_context)):
+def get_document(document_id: uuid.UUID, context: TenantContext = Depends(can_read)):
     found = documents.detail(context, document_id)
     if found is None:
         raise _missing()
@@ -48,7 +50,7 @@ def get_document(document_id: uuid.UUID, context: TenantContext = Depends(tenant
 @router.get("/{document_id}/file", response_model=FileLink)
 def get_file(
     document_id: uuid.UUID,
-    context: TenantContext = Depends(tenant_context),
+    context: TenantContext = Depends(can_read),
     storage: Storage = Depends(get_storage),
 ):
     url = documents.file_url(context, storage, document_id)
@@ -58,7 +60,7 @@ def get_file(
 
 
 @router.post("/{document_id}/retry", status_code=202)
-def retry(document_id: uuid.UUID, context: TenantContext = Depends(can_upload)):
+def retry(document_id: uuid.UUID, context: TenantContext = Depends(can_retry)):
     try:
         found = documents.retry(context, document_id)
     except documents.NotRetryable:

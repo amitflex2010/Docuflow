@@ -2,8 +2,8 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, ForeignKey, Numeric, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import BigInteger, ForeignKey, Numeric, Text, func
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import DateTime
 
@@ -16,6 +16,10 @@ class Tenant(Base):
     __tablename__ = "tenants"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str]
+    gstin: Mapped[str | None]
+    address: Mapped[str | None]
+    timezone: Mapped[str] = mapped_column(server_default="Asia/Kolkata")
+    financial_year_start_month: Mapped[int] = mapped_column(server_default="4")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -32,7 +36,7 @@ class TenantUser(Base):
     __tablename__ = "tenant_users"
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    role: Mapped[str]
+    roles: Mapped[list[str]] = mapped_column(ARRAY(Text))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -154,3 +158,17 @@ class InvoiceItem(Base):
     discount: Mapped[Decimal | None] = mapped_column(Money)
     tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(7, 4))
     line_total: Mapped[Decimal | None] = mapped_column(Money)
+
+
+class EmailToken(Base):
+    """A single-use emailed link (password reset, invitation). Reached only by token."""
+
+    __tablename__ = "email_tokens"
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    purpose: Mapped[str]
+    email: Mapped[str]
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    roles: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]

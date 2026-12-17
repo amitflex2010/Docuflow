@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     allowed_origins: Annotated[list[str], NoDecode] = ["http://localhost:5190"]
     cookie_secure: bool = True
     session_hours: int = 12
+    smtp_host: str = "mailpit"
+    smtp_port: int = 1025
+    mail_from: str = "DocuFlow <no-reply@docuflow.local>"
+    # Used to build the links in emails.
+    app_url: str = "http://localhost:5190"
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

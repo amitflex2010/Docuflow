@@ -21,7 +21,7 @@ def test_tenant_context_hides_own_memberships_elsewhere(two_tenants, owner_engin
     with owner_engine.begin() as c:
         c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": str(tenant_b)})
         c.execute(
-            text("insert into tenant_users (tenant_id, user_id, role) values (:t, :u, 'admin')"),
+            text("insert into tenant_users (tenant_id, user_id, roles) values (:t, :u, array['admin'])"),
             {"t": tenant_b, "u": user_a},
         )
     with SessionLocal() as db:

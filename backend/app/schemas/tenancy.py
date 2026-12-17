@@ -11,7 +11,7 @@ class MemberOut(BaseModel):
     user_id: uuid.UUID
     email: str
     full_name: str
-    role: str
+    roles: list[str]
 
 
 class AuditLogOut(BaseModel):
@@ -34,3 +34,7 @@ class OrganizationRef(BaseModel):
 
 class SwitchTenant(BaseModel):
     tenant_id: uuid.UUID
+
+
+class NewRoles(BaseModel):
+    roles: list[str]

@@ -19,7 +19,7 @@ from sqlalchemy import create_engine, text
 
 from app.core.config import settings
 
-TABLES = "invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
+TABLES = "number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")
@@ -64,7 +64,7 @@ def two_tenants(migrated, clean_database):
             db.add(User(id=user_id, email=f"{name}@example.com", password_hash="x", full_name=name))
             db.flush()
             set_context(db, tenant_id=tenant_id)
-            db.add(TenantUser(tenant_id=tenant_id, user_id=user_id, role="owner"))
+            db.add(TenantUser(tenant_id=tenant_id, user_id=user_id, roles=["owner"]))
             db.add(AuditLog(tenant_id=tenant_id, user_id=user_id, action="seed", detail={}))
         ids[name] = (tenant_id, user_id)
     return ids
@@ -86,7 +86,7 @@ def register(client):
 
     def _register(email="a@x.com", organization="Asha Traders", password="correct horse battery"):
         response = client.post(
-            "/api/auth/register",
+            "/api/v1/auth/register",
             json={"email": email, "password": password, "full_name": email, "organization_name": organization},
         )
         assert response.status_code == 201, response.text
@@ -100,7 +100,7 @@ def register(client):
 def login(client):
     def _login(email="a@x.com", password="correct horse battery"):
         client.cookies.clear()
-        response = client.post("/api/auth/login", json={"email": email, "password": password})
+        response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
         assert response.status_code == 204, response.text
         return client.cookies["docuflow_session"]
 
@@ -122,3 +122,30 @@ def signed_in(register, login):
     ids = register()
     login()
     return ids
+
+
+@pytest.fixture
+def add_member(owner_engine):
+    """Give an existing user roles in a tenant, bypassing the API."""
+    from sqlalchemy import text as sql
+
+    def _add(tenant_id, user_id, roles):
+        roles = [roles] if isinstance(roles, str) else list(roles)
+        with owner_engine.begin() as c:
+            c.execute(sql("select set_config('app.tenant_id', :t, true)"), {"t": str(tenant_id)})
+            c.execute(
+                sql("insert into tenant_users (tenant_id, user_id, roles) values (:t, :u, :r)"),
+                {"t": tenant_id, "u": user_id, "r": roles},
+            )
+
+    return _add
+
+
+@pytest.fixture(autouse=True)
+def mailbox(monkeypatch):
+    """Collect outgoing email as (to, subject, body) instead of sending it."""
+    from app.services import email
+
+    sent = []
+    monkeypatch.setattr(email, "deliver", lambda to, subject, body: sent.append((to, subject, body)))
+    return sent

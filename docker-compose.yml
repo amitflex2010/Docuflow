@@ -10,6 +10,9 @@ x-app-env: &app-env
   S3_SECRET_KEY: ${S3_SECRET_KEY:?}
   COOKIE_SECURE: ${COOKIE_SECURE:-true}
   ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5190}
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  APP_URL: ${APP_URL:-http://localhost:5190}
 
 x-api: &api
   build:
@@ -68,6 +71,12 @@ services:
       db:
         condition: service_healthy
 
+  # Catches every email the app sends in development. Read them at http://localhost:8030.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8030:8025"
+
   api:
     <<: *api
     volumes:
@@ -85,6 +94,8 @@ services:
         condition: service_started
       migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
 
   worker:
     <<: *api

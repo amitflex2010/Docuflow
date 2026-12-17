@@ -38,10 +38,20 @@ class UserOut(BaseModel):
 class OrganizationOut(BaseModel):
     id: uuid.UUID
     name: str
-    role: str
+    roles: list[str]
 
 
 class MeResponse(BaseModel):
     user: UserOut
     active_tenant_id: uuid.UUID | None
     organizations: list[OrganizationOut]
+    permissions: list[str]
+
+
+class PasswordResetRequest(BaseModel):
+    email: Email
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=10, max_length=128)

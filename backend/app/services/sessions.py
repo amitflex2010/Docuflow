@@ -31,3 +31,7 @@ def find_session(db: Session, token: str) -> AuthSession | None:
 
 def end_session(db: Session, token: str) -> None:
     db.execute(delete(AuthSession).where(AuthSession.token_hash == _digest(token)))
+
+
+def end_all_sessions(db: Session, user_id: uuid.UUID) -> None:
+    db.execute(delete(AuthSession).where(AuthSession.user_id == user_id))

@@ -21,9 +21,26 @@ Open http://localhost:5190 and create an organization.
 | PostgreSQL     | localhost:5440          |
 | Redis          | localhost:6390          |
 | Object storage | http://localhost:9010   |
+| Mail catcher   | http://localhost:8030   |
 
 All ports are bound to this machine only. `.env.example` holds development
 passwords; change them, and set `COOKIE_SECURE=true`, anywhere else.
+
+## People, roles and settings
+
+Email goes to Mailpit in development: nothing leaves this machine. Open
+http://localhost:8030 to read password-reset and invitation messages. Links work once;
+reset links last 1 hour and invitations 7 days.
+
+Every address is under `/api/v1`. A person can hold several roles in an organization, and
+the server checks permissions such as `documents.upload`, not role names. The roles and
+their permissions are in `backend/app/core/permissions.py`. The owner can grant ownership;
+an organization always keeps at least one owner. Changes to roles and settings are written
+to the audit log with before and after values.
+
+Settings hold GSTIN, address, time zone and the financial year start. `next_number()` in
+`backend/app/services/settings.py` hands out numbers such as `PR-2026-27-0001`, one counter
+per organization, series and financial year, with no gaps.
 
 ## Invoice processing
 
@@ -77,8 +94,7 @@ rebuild with `docker compose build` (for web packages also run
 ## Not built yet
 
 Validation, duplicate detection, review and correction, export, automation, MCP,
-billing and malware scanning of uploads. Invitations and password recovery need email and are deferred, so
-each account currently sees only organizations it created. API rate limiting
+billing and malware scanning of uploads. Supplier logins, requisitions and approvals are next (see the Source-to-Pay plan). API rate limiting
 (including on sign-in) is not in place; do not expose this to the internet.
 
 Object storage is VersityGW. The plan suggested MinIO, whose images are no
