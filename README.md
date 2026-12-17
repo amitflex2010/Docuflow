@@ -88,6 +88,18 @@ in a separate portal at `/portal`. States, permissions and the one-off database
 role setup for existing volumes are in `docs/rfq-states.md`. `.env` needs
 `DB_SUPPLIER_PASSWORD` (see `.env.example`).
 
+## Supplier quotes
+
+Suppliers enter a quote in the portal, or attach their own quotation and check
+what the AI read from it, then submit it as a frozen, timestamped version. The
+buyer sees only a count until the RFQ closes, then every supplier's latest
+version with its history. Versions, revision grants, clarifications and the
+reading of quote files are described in `docs/quote-states.md`.
+
+**What leaves your machine:** the text of a supplier's quote file is sent to
+OpenAI with response storage off, as with invoices. The worker needs
+`OPENAI_API_KEY`; without it suppliers are told to enter the quote by hand.
+
 ## Test
 
     docker compose run --rm test

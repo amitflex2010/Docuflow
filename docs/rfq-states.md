@@ -14,10 +14,10 @@
 
 ## Invitation (one per supplier per RFQ)
 
-    invited --supplier opens it--> viewed --> responded   (Sprint 4: quotes)
+    invited --supplier opens it--> viewed --> responded   (a submitted quote: see quote-states.md)
         \______________\__________> declined
 
-- `viewed` is set when the supplier opens the RFQ. A supplier cannot set `responded`; that will happen when a quote is submitted.
+- `viewed` is set when the supplier opens the RFQ. A supplier cannot set `responded` itself; submitting a quote does (see `quote-states.md`).
 - One **reminder** email goes to each supplier that has not responded or declined, in the last 24 hours before the deadline. It is claimed before it is sent, so it is sent at most once; a failed one is logged as `reminder_failed` and not retried. None are sent for closed or cancelled RFQs.
 - Delivery outcomes (`email_sent`, `email_failed`, `reminder_sent`, `reminder_failed`) are recorded in the RFQ's events. Neither events nor application logs contain email addresses.
 
