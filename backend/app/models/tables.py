@@ -414,6 +414,7 @@ class RfqLine(Base):
     description: Mapped[str]
     quantity: Mapped[Decimal]
     unit_id: Mapped[uuid.UUID]
+    unit_code: Mapped[str | None]
     specification: Mapped[str | None]
 
 

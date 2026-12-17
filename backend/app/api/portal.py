@@ -1,0 +1,111 @@
+"""The supplier portal. Separate cookie, separate database role, separate routes from the buyer's side."""
+import uuid
+
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.db import get_db, get_supplier_db, set_supplier_context
+from app.schemas import portal as s
+from app.schemas.requisitions import FileLink
+from app.services import masters, portal, supplier_accounts as accounts, throttle
+from app.services.portal import PortalContext
+from app.services.storage import Storage, get_storage
+
+SUPPLIER_COOKIE = "docuflow_supplier_session"
+LOGIN_FAILURES = 10
+router = APIRouter(prefix="/api/v1/portal", tags=["portal"])
+
+
+def _set_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        SUPPLIER_COOKIE,
+        token,
+        max_age=settings.session_hours * 3600,
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+    )
+
+
+def portal_context(
+    token: str | None = Cookie(None, alias=SUPPLIER_COOKIE), db: Session = Depends(get_supplier_db)
+) -> PortalContext:
+    """The only source of supplier identity. It scopes the database connection before anything is read."""
+    who = accounts.lookup_session(db, token) if token else None
+    if who is None:
+        raise HTTPException(401, "Sign in to continue.")
+    set_supplier_context(db, who.tenant_id, who.supplier_id)
+    return PortalContext(
+        db, who.supplier_user_id, who.tenant_id, who.supplier_id, who.buyer_name, who.supplier_name, who.email, who.full_name
+    )
+
+
+BAD_LOGIN = "Email or password is incorrect."
+
+
+@router.post("/accept", status_code=201, response_model=s.MeOut)
+def accept(body: s.AcceptIn, response: Response, db: Session = Depends(get_db)):
+    """Use an invitation link to make an account, and sign in."""
+    try:
+        user = accounts.create_from_invitation(db, body.token, body.full_name, body.password)
+    except accounts.InvalidLink:
+        raise HTTPException(400, "This link is not valid, or has expired or been used.")
+    except accounts.AlreadyExists:
+        raise HTTPException(409, "An account already exists for this address. Sign in instead.")
+    identity = accounts.Identity(user.id, user.tenant_id, user.supplier_id)
+    _set_cookie(response, accounts.start_session(db, identity))
+    return {"email": user.email, "full_name": user.full_name, "supplier_name": "", "buyer_name": ""}
+
+
+@router.post("/login", status_code=204)
+def login(body: s.LoginIn, response: Response, db: Session = Depends(get_db)):
+    if throttle.blocked("supplier-login", body.email, LOGIN_FAILURES):
+        raise HTTPException(401, BAD_LOGIN)
+    identity = accounts.authenticate(db, body.email, body.password)
+    if identity is None:
+        throttle.record_failure("supplier-login", body.email)
+        raise HTTPException(401, BAD_LOGIN)
+    throttle.clear("supplier-login", body.email)
+    _set_cookie(response, accounts.start_session(db, identity))
+
+
+@router.post("/logout", status_code=204)
+def logout(
+    response: Response, token: str | None = Cookie(None, alias=SUPPLIER_COOKIE), db: Session = Depends(get_supplier_db)
+):
+    if token:
+        accounts.end_session(db, token)
+        db.commit()
+    response.delete_cookie(SUPPLIER_COOKIE)
+
+
+@router.get("/me", response_model=s.MeOut)
+def me(context: PortalContext = Depends(portal_context)):
+    return {"email": context.email, "full_name": context.full_name, "supplier_name": context.supplier_name, "buyer_name": context.buyer_name}
+
+
+@router.get("/rfqs", response_model=list[s.PortalRfqItem])
+def list_rfqs(context: PortalContext = Depends(portal_context)):
+    return portal.list_rfqs(context)
+
+
+@router.get("/rfqs/{rfq_id}", response_model=s.PortalRfq)
+def read(rfq_id: uuid.UUID, context: PortalContext = Depends(portal_context)):
+    try:
+        return portal.detail(context, rfq_id)
+    except masters.Missing:
+        raise HTTPException(404, "Not found.")
+
+
+@router.get("/rfqs/{rfq_id}/attachments/{attachment_id}/file", response_model=FileLink)
+def attachment_file(
+    rfq_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    context: PortalContext = Depends(portal_context),
+    storage: Storage = Depends(get_storage),
+):
+    try:
+        return {"url": portal.attachment_url(context, storage, rfq_id, attachment_id)}
+    except masters.Missing:
+        raise HTTPException(404, "Not found.")

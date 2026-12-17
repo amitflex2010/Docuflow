@@ -66,3 +66,50 @@ def ready(client, team, suppliers=1, **extra):
     found = [active_supplier(client, f"Supplier {i}", f"s{i}@x.example") for i in range(suppliers)]
     assert invite(client, rfq, *found).status_code == 200
     return rfq, requisition, found
+
+
+def seed_rfq(tenant_id, user_id, supplier_ids, status="published", hours=48, title="Seeded RFQ", invited_status="invited"):
+    """An RFQ and its invitations inserted directly (as the application role), for isolation tests."""
+    import uuid
+    from sqlalchemy import text
+    from app.core.db import SessionLocal, set_context
+
+    tag = uuid.uuid4().hex[:8]
+    with SessionLocal() as db, db.begin():
+        set_context(db, tenant_id=tenant_id)
+        p = {"t": tenant_id, "u": user_id, "tag": tag, "title": title, "s": status, "h": hours, "inv": invited_status}
+        dept = db.scalar(text("insert into departments (tenant_id, name) values (:t, 'D' || :tag) returning id"), p)
+        unit = db.scalar(text("insert into units (tenant_id, code, name) values (:t, 'U' || :tag, 'Unit') returning id"), p)
+        req = db.scalar(text("insert into purchase_requisitions (tenant_id, title, requester_id, department_id, status) values (:t, 'R', :u, :d, 'approved') returning id"), {**p, "d": dept})
+        rfq = db.scalar(
+            text(
+                "insert into rfqs (tenant_id, requisition_id, title, specification, delivery_terms, deadline, status, number, published_at) "
+                "values (:t, :r, :title, 'spec', 'terms', now() + make_interval(hours => :h), :s, "
+                "CASE WHEN :s = 'draft' THEN NULL ELSE 'RFQ-' || :tag END, now()) returning id"
+            ),
+            {**p, "r": req},
+        )
+        db.execute(
+            text("insert into rfq_lines (tenant_id, rfq_id, line_no, description, quantity, unit_id, unit_code) values (:t, :r, 1, 'Steel rod', 5, :un, 'KG')"),
+            {**p, "r": rfq, "un": unit},
+        )
+        for supplier_id in supplier_ids:
+            db.execute(
+                text("insert into rfq_supplier_invitations (tenant_id, rfq_id, supplier_id, contact_email, invited_at, status) values (:t, :r, :sp, 'x@x.example', now(), :inv)"),
+                {**p, "r": rfq, "sp": supplier_id},
+            )
+    return rfq
+
+
+def supplier_login(tenant_id, supplier_id, email, password="correct horse battery"):
+    """Give a supplier an account, as an accepted invitation would."""
+    import uuid
+    from datetime import timedelta
+    from app.core.db import SessionLocal
+    from app.services import supplier_accounts, tokens
+
+    with SessionLocal() as db:
+        token = tokens.issue(db, tokens.SUPPLIER_INVITATION, email, timedelta(days=7), tenant_id=uuid.UUID(str(tenant_id)), supplier_id=uuid.UUID(str(supplier_id)))
+        db.commit()
+    with SessionLocal() as db:
+        return supplier_accounts.create_from_invitation(db, token, "Ravi", password)

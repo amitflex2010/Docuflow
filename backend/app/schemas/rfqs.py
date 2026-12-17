@@ -42,6 +42,7 @@ class RfqLineOut(BaseModel):
     description: str
     quantity: Decimal
     unit_id: uuid.UUID
+    unit_code: str | None = None
     specification: str | None
 
 

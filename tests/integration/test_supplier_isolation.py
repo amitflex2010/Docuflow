@@ -56,15 +56,31 @@ def test_supplier_role_cannot_read_any_internal_table(supplier_engine, migrated)
         assert "permission denied" in str(raised.value), table
 
 
+EXPECTED = {
+    ("rfqs", "SELECT"): {"id", "tenant_id", "number", "title", "specification", "delivery_terms", "payment_terms", "deadline", "status", "published_at", "closed_at"},
+    ("rfq_lines", "SELECT"): {"id", "tenant_id", "rfq_id", "line_no", "description", "quantity", "unit_code", "specification"},
+    ("rfq_supplier_invitations", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "status", "invited_at", "viewed_at"},
+    ("rfq_supplier_invitations", "UPDATE"): {"status", "viewed_at"},
+    ("rfq_attachments", "SELECT"): {"id", "tenant_id", "rfq_id", "filename", "content_type", "size_bytes", "storage_key"},
+}
+
+
 def test_supplier_role_has_exactly_the_expected_privileges(owner_engine, migrated):
+    """Every column the role can read or write, from the catalogue, against the list above."""
+    granted: dict = {}
     with owner_engine.connect() as c:
-        tables = {tuple(r) for r in c.execute(text(
-            "select table_name, privilege_type from information_schema.role_table_grants where grantee = 'docuflow_supplier'"))}
-        columns = {tuple(r) for r in c.execute(text(
-            "select table_name, column_name, privilege_type from information_schema.role_column_grants "
-            "where grantee = 'docuflow_supplier' and table_schema = 'public'"))}
-    assert tables == set()
-    assert columns == set()
+        columns = c.execute(text(
+            "select c.table_name, c.column_name from information_schema.columns c "
+            "join information_schema.tables t using (table_schema, table_name) "
+            "where c.table_schema = 'public' and t.table_type = 'BASE TABLE'")).all()
+        for table, column in columns:
+            for privilege in ("SELECT", "INSERT", "UPDATE", "REFERENCES"):
+                if c.scalar(text("select has_column_privilege('docuflow_supplier', :t, :c, :p)"), {"t": table, "c": column, "p": privilege}):
+                    granted.setdefault((table, privilege), set()).add(column)
+        for table in {t for t, _ in columns}:
+            for privilege in ("DELETE", "TRUNCATE", "TRIGGER"):
+                assert not c.scalar(text("select has_table_privilege('docuflow_supplier', :t, :p)"), {"t": table, "p": privilege}), (table, privilege)
+    assert granted == EXPECTED
 
 
 def test_role_is_not_privileged(supplier_engine, migrated):
@@ -191,3 +207,97 @@ def test_an_expired_session_does_not_resolve(supplier, supplier_engine, owner_en
     from sqlalchemy.orm import Session
     with Session(supplier_engine) as db:
         assert accounts.lookup_session(db, token) is None
+
+
+# ---- what the supplier role sees through row security -------------------------------------------------------
+
+from sqlalchemy.orm import Session  # noqa: E402
+
+from helpers import seed_rfq  # noqa: E402
+
+
+def as_supplier(supplier_engine, tenant_id=None, supplier_id=None):
+    db = Session(supplier_engine)
+    if tenant_id is not None:
+        from app.core.db import set_supplier_context
+        set_supplier_context(db, tenant_id, supplier_id)
+    return db
+
+
+@pytest.fixture
+def rfqs_seeded(supplier, two_tenants):
+    (ta, sa), (tb, sb) = supplier["a"], supplier["b"]
+    ua, ub = two_tenants["a"][1], two_tenants["b"][1]
+    return {
+        "a_own": seed_rfq(ta, ua, [sa]),
+        "a_other": seed_rfq(ta, ua, []),
+        "a_draft": seed_rfq(ta, ua, [sa], status="draft"),
+        "a_cancelled": seed_rfq(ta, ua, [sa], status="cancelled"),
+        "b_own": seed_rfq(tb, ub, [sb]),
+        "ids": {"a": (ta, sa), "b": (tb, sb)},
+    }
+
+
+def visible(db, table="rfqs"):
+    return {r[0] for r in db.execute(text(f"select id from {table}"))}
+
+
+def test_with_no_context_the_supplier_role_sees_no_rows(supplier_engine, rfqs_seeded):
+    with as_supplier(supplier_engine) as db:
+        assert visible(db) == set() and visible(db, "rfq_supplier_invitations") == set() and visible(db, "rfq_lines") == set()
+
+
+def test_a_supplier_sees_only_published_closed_or_cancelled_rfqs_it_was_invited_to(supplier_engine, rfqs_seeded):
+    ta, sa = rfqs_seeded["ids"]["a"]
+    with as_supplier(supplier_engine, ta, sa) as db:
+        assert visible(db) == {rfqs_seeded["a_own"], rfqs_seeded["a_cancelled"]}
+
+
+def test_lines_of_a_cancelled_rfq_are_withdrawn(supplier_engine, rfqs_seeded):
+    ta, sa = rfqs_seeded["ids"]["a"]
+    with as_supplier(supplier_engine, ta, sa) as db:
+        rows = {r[0] for r in db.execute(text("select rfq_id from rfq_lines"))}
+    assert rows == {rfqs_seeded["a_own"]}
+
+
+def test_another_organizations_rfq_is_invisible_even_with_its_supplier_id_in_ours(supplier_engine, rfqs_seeded):
+    (ta, sa), (tb, sb) = rfqs_seeded["ids"]["a"], rfqs_seeded["ids"]["b"]
+    with as_supplier(supplier_engine, ta, sb) as db:  # our tenant, their supplier
+        assert visible(db) == set()
+    with as_supplier(supplier_engine, tb, sa) as db:  # their tenant, our supplier
+        assert visible(db) == set()
+    with as_supplier(supplier_engine, tb, sb) as db:
+        assert visible(db) == {rfqs_seeded["b_own"]}
+
+
+def test_columns_a_supplier_should_not_see_are_refused_by_the_database(supplier_engine, rfqs_seeded):
+    ta, sa = rfqs_seeded["ids"]["a"]
+    for statement in ("select requisition_id from rfqs", "select created_by from rfqs", "select contact_email from rfq_supplier_invitations",
+                      "select source_line_no from rfq_lines", "select * from rfqs"):
+        with as_supplier(supplier_engine, ta, sa) as db:
+            with pytest.raises(DBAPIError) as raised:
+                db.execute(text(statement))
+        assert "permission denied" in str(raised.value), statement
+
+
+def test_a_supplier_may_mark_an_invitation_viewed_but_nothing_else(supplier_engine, rfqs_seeded):
+    ta, sa = rfqs_seeded["ids"]["a"]
+    with as_supplier(supplier_engine, ta, sa) as db:
+        done = db.execute(text("update rfq_supplier_invitations set status = 'viewed', viewed_at = now() where rfq_id = :r"), {"r": rfqs_seeded["a_own"]})
+        assert done.rowcount == 1
+        db.commit()
+    for statement in ("update rfq_supplier_invitations set contact_email = 'evil@x.example'", "update rfqs set title = 'mine now'",
+                      "delete from rfq_supplier_invitations", "insert into rfq_supplier_invitations (tenant_id) values (null)"):
+        with as_supplier(supplier_engine, ta, sa) as db:
+            with pytest.raises(DBAPIError):
+                db.execute(text(statement))
+
+
+def test_a_supplier_cannot_forge_a_response_or_touch_another_suppliers_invitation(supplier_engine, rfqs_seeded):
+    (ta, sa), (tb, sb) = rfqs_seeded["ids"]["a"], rfqs_seeded["ids"]["b"]
+    with as_supplier(supplier_engine, ta, sa) as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text("update rfq_supplier_invitations set status = 'responded'"))
+    with as_supplier(supplier_engine, ta, sa) as db:
+        done = db.execute(text("update rfq_supplier_invitations set status = 'declined' where supplier_id = :s"), {"s": sb})
+        assert done.rowcount == 0

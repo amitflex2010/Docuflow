@@ -36,6 +36,8 @@ class Identity:
     supplier_id: uuid.UUID
     buyer_name: str = ""
     supplier_name: str = ""
+    email: str = ""
+    full_name: str = ""
 
 
 def _digest(token: str) -> str:
@@ -95,7 +97,9 @@ def lookup_session(db: Session, token: str) -> Identity | None:
     row = db.execute(text("select * from supplier_session_lookup(:h)"), {"h": _digest(token)}).first()
     if row is None:
         return None
-    return Identity(row.supplier_user_id, row.tenant_id, row.supplier_id, row.buyer_name, row.supplier_name)
+    return Identity(
+        row.supplier_user_id, row.tenant_id, row.supplier_id, row.buyer_name, row.supplier_name, row.email, row.full_name
+    )
 
 
 def end_session(db: Session, token: str) -> None:

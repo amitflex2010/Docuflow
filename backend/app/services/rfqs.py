@@ -15,6 +15,7 @@ from app.models.tables import (
     Supplier,
     SupplierContact,
     Tenant,
+    Unit,
 )
 from app.services import requisitions
 from app.services import settings as org_settings
@@ -114,6 +115,7 @@ def create_from_requisition(context: TenantContext, requisition_id: uuid.UUID, v
     )
     context.db.add(rfq)
     _save(context)
+    codes = {u.id: u.code for u in context.db.scalars(select(Unit).where(Unit.tenant_id == context.tenant_id))}
     # Copied, so later changes to the requisition cannot change what suppliers were asked.
     for number, line in enumerate(source, start=1):
         context.db.add(
@@ -126,6 +128,7 @@ def create_from_requisition(context: TenantContext, requisition_id: uuid.UUID, v
                 description=line.description,
                 quantity=line.quantity,
                 unit_id=line.unit_id,
+                unit_code=codes.get(line.unit_id),
                 specification=line.specification,
             )
         )
