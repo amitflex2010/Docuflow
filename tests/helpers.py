@@ -1,4 +1,5 @@
 """Shared builders for tests."""
+import re
 from datetime import date, datetime, timedelta, timezone
 
 SOON = (date.today() + timedelta(days=10)).isoformat()
@@ -125,3 +126,38 @@ def as_supplier(supplier_engine, tenant_id=None, supplier_id=None):
     if tenant_id is not None:
         set_supplier_context(db, tenant_id, supplier_id)
     return db
+
+
+PASSWORD = "correct horse battery"
+
+
+def sign_in(browser, email, password=PASSWORD):
+    return browser.post("/api/v1/portal/login", json={"email": email, "password": password})
+
+
+def token_for(mailbox, address):
+    bodies = [body for to, _, body in mailbox if to == address]
+    return re.search(r"token=([\w-]+)", bodies[0]).group(1)
+
+
+def accept(browser, token, name="Ravi", password=PASSWORD):
+    return browser.post("/api/v1/portal/accept", json={"token": token, "full_name": name, "password": password})
+
+
+def tenant_sql(tenant_id, statement, **params):
+    """Run SQL as the application role scoped to an organization."""
+    from sqlalchemy import text
+    from app.core.db import SessionLocal, set_context
+
+    with SessionLocal() as db, db.begin():
+        set_context(db, tenant_id=tenant_id)
+        result = db.execute(text(statement), params)
+        return result.all() if result.returns_rows else []
+
+
+# (freight, [(qty, price, discount %, tax %, no_bid)], subtotal, tax_total, grand_total): worked by hand, rounding half up per line.
+QUOTE_CASES = [
+    ("50", [("10", "100", "10", "18", False)], "900.00", "162.00", "1112.00"),
+    ("0.5", [("3", "33.3333", "0", "5", False)], "100.00", "5.00", "105.50"),
+    ("0", [("2.5", "19.99", "2.5", "12", False), ("7", "0.125", "0", "0", False), (None, None, "0", "0", True)], "49.61", "5.85", "55.46"),
+]

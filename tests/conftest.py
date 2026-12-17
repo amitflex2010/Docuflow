@@ -242,3 +242,23 @@ def supplier(two_tenants, owner_engine):
             c.execute(text("insert into suppliers (id, tenant_id, name) values (:i, :t, :n)"), {"i": supplier_id, "t": tenant_id, "n": f"Supplier {name}"})
         made[name] = (tenant_id, supplier_id)
     return made
+
+
+@pytest.fixture
+def portal(migrated):
+    """Browsers for suppliers: each has its own cookies, apart from the buyer's `client`."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    opened = []
+
+    def make():
+        browser = TestClient(app)
+        browser.__enter__()
+        opened.append(browser)
+        return browser
+
+    yield make
+    for browser in opened:
+        browser.__exit__(None, None, None)

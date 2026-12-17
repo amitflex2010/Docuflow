@@ -7,15 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.db import SessionLocal, set_context
-from helpers import as_supplier, seed_rfq
-
-
-def tenant_sql(tenant_id, statement, **params):
-    """Run SQL as the application role scoped to an organization."""
-    with SessionLocal() as db, db.begin():
-        set_context(db, tenant_id=tenant_id)
-        result = db.execute(text(statement), params)
-        return result.all() if result.returns_rows else []
+from helpers import QUOTE_CASES, as_supplier, seed_rfq, tenant_sql
 
 
 @pytest.fixture
@@ -112,15 +104,7 @@ def test_a_supplier_cannot_write_what_only_the_database_may_set(supplier_engine,
     assert "permission denied" in str(raised.value)
 
 
-CASES = [
-    # (freight, [(qty, price, discount, tax, no_bid)], subtotal, tax_total, grand_total)
-    ("50", [("10", "100", "10", "18", False)], "900.00", "162.00", "1112.00"),
-    ("0.5", [("3", "33.3333", "0", "5", False)], "100.00", "5.00", "105.50"),
-    ("0", [("2.5", "19.99", "2.5", "12", False), ("7", "0.125", "0", "0", False), (None, None, "0", "0", True)], "49.61", "5.85", "55.46"),
-]
-
-
-@pytest.mark.parametrize("freight,lines,subtotal,tax_total,grand_total", CASES)
+@pytest.mark.parametrize("freight,lines,subtotal,tax_total,grand_total", QUOTE_CASES)
 def test_submitting_freezes_totals_computed_by_the_database(supplier_engine, world, freight, lines, subtotal, tax_total, grand_total):
     _, version = start(supplier_engine, world["ta"], world["sa"], world["rfq"], freight=freight)
     for number, (qty, price, disc, tax, no_bid) in enumerate(lines, start=1):

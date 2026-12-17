@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, ForeignKey, Numeric, Text, func
+from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Numeric, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import DateTime
@@ -473,7 +473,7 @@ class SupplierQuoteVersion(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     tenant_id: Mapped[uuid.UUID]
     quote_id: Mapped[uuid.UUID]
-    version_no: Mapped[int]  # given by the database
+    version_no: Mapped[int] = mapped_column(server_default=FetchedValue())  # given by the database; never sent by us
     status: Mapped[str] = mapped_column(server_default="draft")
     currency: Mapped[str] = mapped_column(server_default="INR")
     valid_until: Mapped[date | None]
@@ -483,10 +483,11 @@ class SupplierQuoteVersion(Base):
     freight: Mapped[Decimal] = mapped_column(Numeric(18, 4), server_default="0")
     notes: Mapped[str | None]
     edit_version: Mapped[int] = mapped_column(server_default="1")
-    subtotal: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
-    tax_total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
-    grand_total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
-    submitted_at: Mapped[datetime | None]
+    # Written only by submit_quote_version(); FetchedValue keeps them out of our INSERTs.
+    subtotal: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), server_default=FetchedValue())
+    tax_total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), server_default=FetchedValue())
+    grand_total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), server_default=FetchedValue())
+    submitted_at: Mapped[datetime | None] = mapped_column(server_default=FetchedValue())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

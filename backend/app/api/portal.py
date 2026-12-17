@@ -1,14 +1,14 @@
 """The supplier portal. Separate cookie, separate database role, separate routes from the buyer's side."""
 import uuid
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, File, HTTPException, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import get_db, get_supplier_db, set_supplier_context
-from app.schemas import portal as s
-from app.schemas.requisitions import FileLink
-from app.services import masters, portal, supplier_accounts as accounts, throttle
+from app.schemas import portal as s, quotes as qs
+from app.schemas.requisitions import AttachmentUpload, FileLink
+from app.services import files, masters, portal, quote_attachments, quotes, supplier_accounts as accounts, throttle
 from app.services.portal import PortalContext
 from app.services.storage import Storage, get_storage
 
@@ -109,3 +109,81 @@ def attachment_file(
         return {"url": portal.attachment_url(context, storage, rfq_id, attachment_id)}
     except masters.Missing:
         raise HTTPException(404, "Not found.")
+
+
+def guarded(call):
+    """Answer a quote action, turning its refusals into the right status and a readable message."""
+    try:
+        return call()
+    except masters.Missing:
+        raise HTTPException(404, "Not found.")
+    except quotes.Invalid as error:
+        raise HTTPException(422, error.message)
+    except quotes.Refused as error:  # not accepting, nothing to submit, someone saved first
+        raise HTTPException(409, error.message)
+
+
+@router.get("/rfqs/{rfq_id}/quote", response_model=qs.QuoteView)
+def read_quote(rfq_id: uuid.UUID, context: PortalContext = Depends(portal_context)):
+    return guarded(lambda: quotes.view(context, rfq_id))
+
+
+@router.put("/rfqs/{rfq_id}/quote", response_model=qs.QuoteView)
+def save_quote(rfq_id: uuid.UUID, body: qs.QuoteIn, context: PortalContext = Depends(portal_context)):
+    return guarded(lambda: quotes.save_draft(context, rfq_id, body.model_dump()))
+
+
+@router.post("/rfqs/{rfq_id}/quote/revise", response_model=qs.QuoteView)
+def revise_quote(rfq_id: uuid.UUID, context: PortalContext = Depends(portal_context)):
+    return guarded(lambda: quotes.revise(context, rfq_id))
+
+
+@router.post("/rfqs/{rfq_id}/quote/submit", response_model=qs.QuoteView)
+def submit_quote(rfq_id: uuid.UUID, context: PortalContext = Depends(portal_context)):
+    return guarded(lambda: quotes.submit(context, rfq_id))
+
+
+@router.post("/rfqs/{rfq_id}/decline", status_code=204)
+def decline(rfq_id: uuid.UUID, context: PortalContext = Depends(portal_context)):
+    guarded(lambda: quotes.decline(context, rfq_id))
+
+
+MAX_BYTES = files.MAX_FILE_BYTES + 1
+
+
+@router.post("/rfqs/{rfq_id}/quote/attachments", status_code=201, response_model=AttachmentUpload)
+def add_quote_files(
+    rfq_id: uuid.UUID,
+    response: Response,
+    uploads: list[UploadFile] = File(..., alias="files"),
+    context: PortalContext = Depends(portal_context),
+    storage: Storage = Depends(get_storage),
+):
+    incoming = [(u.filename or "", u.file.read(MAX_BYTES)) for u in uploads]
+    try:
+        accepted, rejected = guarded(lambda: quote_attachments.add(context, storage, rfq_id, incoming))
+    except quote_attachments.TooMany:
+        raise HTTPException(422, f"A quote can have at most {quote_attachments.MAX_ATTACHMENTS} files.")
+    if not accepted:
+        response.status_code = 422
+    return {"attachments": accepted, "rejected": rejected}
+
+
+@router.get("/rfqs/{rfq_id}/quote/attachments/{attachment_id}/file", response_model=FileLink)
+def quote_file(
+    rfq_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    context: PortalContext = Depends(portal_context),
+    storage: Storage = Depends(get_storage),
+):
+    return {"url": guarded(lambda: quote_attachments.file_url(context, storage, rfq_id, attachment_id))}
+
+
+@router.delete("/rfqs/{rfq_id}/quote/attachments/{attachment_id}", status_code=204)
+def remove_quote_file(
+    rfq_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    context: PortalContext = Depends(portal_context),
+    storage: Storage = Depends(get_storage),
+):
+    guarded(lambda: quote_attachments.remove(context, storage, rfq_id, attachment_id))
