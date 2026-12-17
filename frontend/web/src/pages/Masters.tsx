@@ -124,7 +124,7 @@ export default function Masters({ canManage }: { canManage: boolean }) {
           <fieldset>
             <legend>Members</legend>
             {people.map((p) => (
-              <label key={p.user_id}>
+              <label key={p.user_id} className="check">
                 <input type="checkbox" name="member" value={p.user_id} aria-label={`Member: ${p.email}`} />
                 {p.email}
               </label>

@@ -1,20 +1,23 @@
 import { useState } from "react";
-import { api, type Me } from "../services/api";
+import { api, type Me, type Rfq } from "../services/api";
 import Documents from "./Documents";
 import Approvals from "./Approvals";
 import Masters from "./Masters";
 import Requisitions from "./Requisitions";
+import Rfqs from "./Rfqs";
 import Settings from "./Settings";
 
 export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Promise<void> }) {
   const [error, setError] = useState("");
   const [view, setView] = useState("documents");
+  const [fresh, setFresh] = useState<Rfq | null>(null); // an RFQ just drafted, to open straight away
   const active = me.organizations.find((o) => o.id === me.active_tenant_id);
 
   const can = (permission: string) => me.permissions.includes(permission);
   const tabs: [string, string][] = [
     ["documents", "Documents"],
     ...(can("requisitions.create") || can("requisitions.read_all") ? [["requisitions", "Requisitions"] as [string, string]] : []),
+    ...(can("rfqs.read") ? [["rfqs", "RFQs"] as [string, string]] : []),
     ...(can("approvals.read") ? [["approvals", "Approvals"] as [string, string]] : []),
     ...(can("masters.read") ? [["masters", "Masters"] as [string, string]] : []),
     ...(can("members.read") ? [["settings", "Settings"] as [string, string]] : []),
@@ -57,7 +60,10 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
         {active && (
           <nav>
             {tabs.map(([key, name]) => (
-              <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>
+              <button key={key} type="button" aria-pressed={view === key} onClick={() => {
+                  setFresh(null); // a tab click opens the list, not the RFQ just drafted
+                  setView(key);
+                }}>
                 {name}
               </button>
             ))}
@@ -67,7 +73,22 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
           <>
             <h1>{active.name}</h1>
             <p>Your role: {active.roles.map((r) => r.replace(/_/g, " ")).join(", ")}</p>
-            {view === "requisitions" && <Requisitions key={active.id} userId={me.user.id} canCreate={can("requisitions.create")} />}
+            {view === "requisitions" && (
+              <Requisitions
+                key={active.id}
+                userId={me.user.id}
+                canCreate={can("requisitions.create")}
+                onRfqCreated={
+                  can("rfqs.manage")
+                    ? (rfq) => {
+                        setFresh(rfq);
+                        setView("rfqs");
+                      }
+                    : undefined
+                }
+              />
+            )}
+            {view === "rfqs" && <Rfqs key={`${active.id}:${fresh?.id ?? ""}`} canManage={can("rfqs.manage")} start={fresh} />}
             {view === "approvals" && <Approvals key={active.id} />}
             {view === "masters" && <Masters key={active.id} canManage={can("masters.manage")} />}
             {view === "settings" && <Settings key={active.id} permissions={me.permissions} />}

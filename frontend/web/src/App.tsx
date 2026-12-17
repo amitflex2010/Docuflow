@@ -4,12 +4,14 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import AcceptInvite from "./pages/AcceptInvite";
 import ResetPassword from "./pages/ResetPassword";
+import Portal from "./pages/Portal";
 import { api, ApiError, type Me } from "./services/api";
 
 type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "error"; message: string } | { kind: "ready"; me: Me };
 
 export default function App() {
   const link = new URLSearchParams(window.location.search).get("token");
+  if (window.location.pathname === "/portal" || window.location.pathname.startsWith("/portal/")) return <Portal />;
   if (link && window.location.pathname === "/reset-password") return <ResetPassword token={link} />;
   if (link && window.location.pathname === "/accept-invitation") return <AcceptInvite token={link} />;
   return <Main />;
