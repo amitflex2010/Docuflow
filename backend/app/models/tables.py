@@ -543,3 +543,24 @@ class QuoteEvent(Base):
     kind: Mapped[str]
     detail: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class QuoteExtraction(Base):
+    __tablename__ = "quote_extractions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    version_id: Mapped[uuid.UUID]
+    attachment_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    locked_until: Mapped[datetime | None]
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+    normalized: Mapped[dict | None] = mapped_column(JSONB)
+    issues: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    model: Mapped[str | None]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())

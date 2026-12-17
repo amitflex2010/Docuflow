@@ -88,6 +88,22 @@ class VersionOut(BaseModel):
     preview: PreviewOut | None  # only on a draft, from the same arithmetic the database applies on submit
 
 
+class ExtractionOut(BaseModel):
+    """What the AI read from one file. Never the raw model output."""
+
+    id: uuid.UUID
+    attachment_id: uuid.UUID
+    filename: str
+    status: str
+    normalized: dict | None
+    issues: list[dict]
+    error: str | None
+
+
+class ApplyIn(BaseModel):
+    edit_version: int
+
+
 class QuoteView(BaseModel):
     rfq_id: uuid.UUID
     can_edit: bool

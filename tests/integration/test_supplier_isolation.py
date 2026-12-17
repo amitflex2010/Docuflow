@@ -67,6 +67,10 @@ EXPECTED = {
     # Who answered stays internal.
     ("rfq_clarifications", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "question", "asked_at", "answer", "answered_at", "share_with_all"},
     ("rfq_clarifications", "INSERT"): {"id", "tenant_id", "rfq_id", "supplier_id", "question"},
+    # What the AI read: the outcome, never the raw model output.
+    ("quote_extractions", "SELECT"): {"id", "tenant_id", "version_id", "attachment_id", "status", "normalized", "issues", "error"},
+    ("quote_extractions", "INSERT"): {"id", "tenant_id", "version_id", "attachment_id", "supplier_id", "status"},
+    ("quote_extractions", "UPDATE"): {"status"},
 }
 # Rows the supplier may delete: only while a draft, enforced by row policy.
 DELETABLE = {"supplier_quote_lines", "quote_attachments"}

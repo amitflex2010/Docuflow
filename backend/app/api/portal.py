@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.core.db import get_db, get_supplier_db, set_supplier_context
 from app.schemas import clarifications as cs, portal as s, quotes as qs
 from app.schemas.requisitions import AttachmentUpload, FileLink
-from app.services import clarifications, files, masters, portal, quote_attachments, quotes, supplier_accounts as accounts, throttle
+from app.services import clarifications, files, masters, portal, quote_attachments, quote_extractions, quotes, supplier_accounts as accounts, throttle
 from app.services.portal import PortalContext
 from app.services.storage import Storage, get_storage
 
@@ -197,3 +197,13 @@ def read_clarifications(rfq_id: uuid.UUID, context: PortalContext = Depends(port
 @router.post("/rfqs/{rfq_id}/clarifications", status_code=201, response_model=cs.SupplierClarificationOut)
 def ask_clarification(rfq_id: uuid.UUID, body: cs.QuestionIn, context: PortalContext = Depends(portal_context)):
     return guarded(lambda: clarifications.ask(context, rfq_id, body.question))
+
+
+@router.get("/rfqs/{rfq_id}/quote/extractions", response_model=list[qs.ExtractionOut])
+def read_extractions(rfq_id: uuid.UUID, context: PortalContext = Depends(portal_context)):
+    return guarded(lambda: quote_extractions.list_for(context, rfq_id))
+
+
+@router.post("/rfqs/{rfq_id}/quote/extractions/{extraction_id}/apply", response_model=qs.QuoteView)
+def apply_extraction(rfq_id: uuid.UUID, extraction_id: uuid.UUID, body: qs.ApplyIn, context: PortalContext = Depends(portal_context)):
+    return guarded(lambda: quote_extractions.apply(context, rfq_id, extraction_id, body.edit_version))

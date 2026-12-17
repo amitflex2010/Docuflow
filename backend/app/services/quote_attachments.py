@@ -5,10 +5,11 @@ import uuid
 from collections.abc import Iterable
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.exc import DBAPIError
 
-from app.models.tables import QuoteAttachment, SupplierQuoteVersion
+from app.core import queue
+from app.models.tables import QuoteAttachment, QuoteExtraction, SupplierQuoteVersion
 from app.services import files, quotes
 from app.services.masters import Missing
 from app.services.portal import PortalContext
@@ -43,7 +44,7 @@ def _add(context, storage, draft, incoming, stored):
     )
     if existing + len(incoming) > MAX_ATTACHMENTS:
         raise TooMany
-    accepted, rejected = [], []
+    accepted, rejected, readings = [], [], []
     for raw_name, data in incoming:
         name = files.clean_filename(raw_name)
         try:
@@ -60,10 +61,26 @@ def _add(context, storage, draft, incoming, stored):
         )
         context.db.add(attachment)
         accepted.append(attachment)
+        readings.append((attachment_id, extension))
     try:
+        context.db.flush()
+        # Each file is read by the AI for the supplier to check; Excel cannot be read yet.
+        queued = []
+        for attachment_id, extension in readings:
+            reading_id = uuid.uuid4()
+            context.db.execute(
+                insert(QuoteExtraction).values(
+                    id=reading_id, tenant_id=context.tenant_id, version_id=draft.id, attachment_id=attachment_id,
+                    supplier_id=context.supplier_id, status="unsupported" if extension == "xlsx" else "queued",
+                )
+            )
+            if extension != "xlsx":
+                queued.append(reading_id)
         context.db.commit()
     except DBAPIError as error:  # the deadline passed while uploading
         raise quotes.NotAccepting(quotes.CLOSED) from error
+    for reading_id in queued:
+        queue.enqueue_quote_extraction(context.tenant_id, reading_id)
     return accepted, rejected
 
 

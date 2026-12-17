@@ -161,7 +161,8 @@ def _failed_write(context: PortalContext, error: DBAPIError):
     raise NotAccepting(CLOSED) from error
 
 
-def save_draft(context: PortalContext, rfq_id: uuid.UUID, values: dict) -> dict:
+def save_draft(context: PortalContext, rfq_id: uuid.UUID, values: dict, also=None) -> dict:
+    """Save the draft. `also`, when given, runs in the same transaction just before it commits."""
     _require_open(context, rfq_id)
     known = _rfq_lines(context, rfq_id)
     if any(line["rfq_line_no"] not in known for line in values["lines"]):
@@ -206,6 +207,8 @@ def save_draft(context: PortalContext, rfq_id: uuid.UUID, values: dict) -> dict:
                     **fields,
                 )
             )
+        if also is not None:
+            also()
         context.db.commit()
     except DBAPIError as error:
         _failed_write(context, error)

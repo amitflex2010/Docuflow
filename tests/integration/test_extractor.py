@@ -125,3 +125,16 @@ def test_to_decimal_respects_a_column_limit():
 )
 def test_to_date(value, expected):
     assert to_date(value) == expected
+
+
+def test_the_same_extractor_reads_quotations_with_their_own_schema_instructions_and_message():
+    from app.processing.quote_schema import INSTRUCTIONS, QuoteData
+
+    stub, extractor = extract(reply(QuoteData(**{name: None for name in QuoteData.model_fields if name != "items"}, items=[])))
+    extractor.extract("Quotation", QuoteData, INSTRUCTIONS, "custom message")
+    [request] = stub.requests
+    assert request["text_format"] is QuoteData and request["instructions"] == INSTRUCTIONS and "untrusted" in INSTRUCTIONS
+    assert request["store"] is False and "tools" not in request
+    stub, extractor = extract(reply(None))
+    with pytest.raises(PermanentError, match="custom message"):
+        extractor.extract("Quotation", QuoteData, INSTRUCTIONS, "custom message")
