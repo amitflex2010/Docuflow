@@ -28,6 +28,12 @@ def test_roles_granting_lists_exactly_the_roles_with_a_permission():
     assert "masters.manage" in PERMISSIONS
 
 
+def test_roles_granting_several_permissions_means_all_of_them():
+    both = set(roles_granting("requisitions.approve", "requisitions.read_all"))
+    assert both == set(roles_granting("requisitions.approve")) & set(roles_granting("requisitions.read_all"))
+    assert "department_head" not in both and {"owner", "admin", "purchase_manager"} <= both
+
+
 RESOURCES = [
     ("units", {"code": "KG", "name": "Kilogram"}, {"name": "Kilograms"}),
     ("item-categories", {"name": "Raw material"}, {"name": "Raw materials"}),

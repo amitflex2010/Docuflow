@@ -72,14 +72,16 @@ def consume(db: Session, token: str, purpose: str) -> EmailToken | None:
     return row
 
 
-def recent(db: Session, purpose: str, email: str, since: timedelta) -> int:
-    """How many links of this kind were issued to this address lately, used or not."""
-    return db.scalar(
-        select(func.count())
-        .select_from(EmailToken)
-        .where(
-            EmailToken.purpose == purpose,
-            EmailToken.email == email,
-            EmailToken.created_at > datetime.now(timezone.utc) - since,
-        )
+def recent(db: Session, purpose: str, email: str, since: timedelta, tenant_id: uuid.UUID | None = None) -> int:
+    """How many links of this kind were issued to this address lately, used or not.
+
+    Given a tenant, only that organization's links count, so one organization cannot
+    use up another's allowance (or learn that the other has been writing to someone)."""
+    query = select(func.count()).select_from(EmailToken).where(
+        EmailToken.purpose == purpose,
+        EmailToken.email == email,
+        EmailToken.created_at > datetime.now(timezone.utc) - since,
     )
+    if tenant_id is not None:
+        query = query.where(EmailToken.tenant_id == tenant_id)
+    return db.scalar(query)

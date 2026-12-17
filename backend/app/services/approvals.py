@@ -77,6 +77,11 @@ def _usable_head(context: TenantContext, requisition: Requisition, permission: s
     return head
 
 
+# Whoever is not named for a task may still take it if they can approve AND see every
+# requisition: otherwise they would be approving something they cannot open.
+SEES_ALL = "requisitions.read_all"
+
+
 def _someone_else_can_approve(context: TenantContext, requester_id: uuid.UUID, permission: str) -> bool:
     count = context.db.scalar(
         select(func.count())
@@ -84,10 +89,32 @@ def _someone_else_can_approve(context: TenantContext, requester_id: uuid.UUID, p
         .where(
             TenantUser.tenant_id == context.tenant_id,
             TenantUser.user_id != requester_id,
-            TenantUser.roles.overlap(roles_granting(permission)),
+            TenantUser.roles.overlap(roles_granting(permission, SEES_ALL)),
         )
     )
     return count > 0
+
+
+def _live_assignee(task: ApprovalTask, roles_by_user: dict[uuid.UUID, list[str]]) -> uuid.UUID | None:
+    """The named person, if they still belong and may still approve. Otherwise the task is unassigned."""
+    roles = roles_by_user.get(task.assignee_user_id) if task.assignee_user_id else None
+    if roles is not None and task.assignee_permission in permissions_for(roles):
+        return task.assignee_user_id
+    return None
+
+
+def _may_take(context: TenantContext, task: ApprovalTask, roles_by_user: dict[uuid.UUID, list[str]]) -> bool:
+    assignee = _live_assignee(task, roles_by_user)
+    if assignee is not None:
+        return assignee == context.user_id and task.assignee_permission in context.permissions
+    return task.assignee_permission in context.permissions and SEES_ALL in context.permissions
+
+
+def _member_roles(context: TenantContext) -> dict[uuid.UUID, list[str]]:
+    rows = context.db.execute(
+        select(TenantUser.user_id, TenantUser.roles).where(TenantUser.tenant_id == context.tenant_id)
+    ).all()
+    return {user_id: list(roles) for user_id, roles in rows}
 
 
 def start(context: TenantContext, requisition: Requisition) -> None:
@@ -136,11 +163,12 @@ def inbox(context: TenantContext) -> list[dict]:
             ApprovalTask.tenant_id == context.tenant_id,
             ApprovalTask.status == "pending",
             ApprovalTask.assignee_permission.in_(sorted(context.permissions)),
-            (ApprovalTask.assignee_user_id == context.user_id) | ApprovalTask.assignee_user_id.is_(None),
             Requisition.requester_id != context.user_id,
         )
         .order_by(ApprovalTask.created_at)
     ).all()
+    roles_by_user = _member_roles(context)
+    rows = [row for row in rows if _may_take(context, row[0], roles_by_user)]
     return [
         {
             "task_id": task.id,
@@ -173,9 +201,8 @@ def decide(context: TenantContext, task_id: uuid.UUID, action: str, reason: str 
     requisition = context.db.scalar(
         select(Requisition).where(Requisition.tenant_id == context.tenant_id, Requisition.id == instance.object_id).with_for_update()
     )
-    mine = task.assignee_user_id in (None, context.user_id)
     # Checked now, not only when the task was created: people's roles change.
-    if not mine or requisition.requester_id == context.user_id or task.assignee_permission not in context.permissions:
+    if requisition.requester_id == context.user_id or not _may_take(context, task, _member_roles(context)):
         raise Forbidden
     if task.status != "pending" or requisition.status != "submitted":
         raise WrongState

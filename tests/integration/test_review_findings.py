@@ -114,3 +114,14 @@ def test_owner_rows_are_locked_before_the_member_row(client, register, add_membe
     login("a@x.com")
     assert client.put(f"/api/v1/members/{b['user_id']}/roles", json={"roles": ["admin"]}).status_code == 200
     assert order[:2] == ["owners", "member"]
+
+
+def test_one_organizations_invitations_do_not_block_anothers(client, register, login, mailbox):
+    register("a@x.com", "Asha Traders")
+    register("b@x.com", "Bala Mills")
+    login("a@x.com")
+    sent = [client.post("/api/v1/invitations", json={"email": "new@x.com", "roles": ["auditor"]}).status_code for _ in range(10)]
+    assert sent == [201] * 10
+    login("b@x.com")
+    # Another organization can still invite that person, and is not told others have been.
+    assert client.post("/api/v1/invitations", json={"email": "new@x.com", "roles": ["auditor"]}).status_code == 201

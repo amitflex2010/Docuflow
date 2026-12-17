@@ -103,11 +103,18 @@ def test_holding_an_approver_role_does_not_let_you_approve_your_own(client, team
     assert client.get(f"/api/v1/requisitions/{made['id']}").json()["status"] == "submitted"
 
 
-def test_no_head_means_any_other_holder_of_the_permission_can_approve(client, team):
+def test_no_head_means_other_approvers_who_can_see_it_decide(client, team):
     made = submitted(client, team, who="other", department_id=team["other_dept"]["id"])
-    for who in ["head", "buyer", "owner"]:
+    for who in ["buyer", "owner"]:
         assert [t["requisition_id"] for t in inbox(client, team, who)] == [made["id"]], who
+    # The Stores head can approve in general but cannot even open a Finance requisition.
+    assert inbox(client, team, "head") == []
+    team["as"]("head")
+    assert client.get(f"/api/v1/requisitions/{made['id']}").status_code == 404
     [task] = inbox(client, team, "buyer")
+    team["as"]("head")
+    assert decide(client, task, "approve").status_code == 403
+    team["as"]("buyer")
     assert decide(client, task, "approve").status_code == 200
 
 
@@ -127,6 +134,18 @@ def test_permission_is_checked_again_when_deciding(client, team):
     client.put(f"/api/v1/members/{team['people']['head']['user_id']}/roles", json={"roles": ["requester"]})
     team["as"]("head")
     assert decide(client, task, "approve").status_code == 403
+    # It is not stuck: anyone who may approve and can see it takes over.
+    [taken] = inbox(client, team, "buyer")
+    assert taken["task_id"] == task["task_id"]
+    assert decide(client, taken, "approve").status_code == 200
+
+
+def test_removing_the_head_hands_their_task_to_the_pool(client, team):
+    submitted(client, team)
+    [task] = inbox(client, team, "head")
+    team["as"]("owner")
+    assert client.delete(f"/api/v1/members/{team['people']['head']['user_id']}").status_code == 204
+    assert [t["task_id"] for t in inbox(client, team, "buyer")] == [task["task_id"]]
 
 
 def test_a_sole_approver_who_is_the_requester_cannot_submit(client, register, login):

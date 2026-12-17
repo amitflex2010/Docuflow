@@ -44,9 +44,9 @@ SYSTEM_ROLES: dict[str, set[str]] = {
 }
 
 
-def roles_granting(permission: str) -> list[str]:
-    """The roles that carry a permission, for queries such as roles && ARRAY[...]."""
-    return sorted(role for role, granted in SYSTEM_ROLES.items() if permission in granted)
+def roles_granting(*permissions: str) -> list[str]:
+    """The roles that carry every one of the permissions, for queries such as roles && ARRAY[...]."""
+    return sorted(role for role, granted in SYSTEM_ROLES.items() if all(p in granted for p in permissions))
 
 
 def permissions_for(roles: Iterable[str]) -> frozenset[str]:
