@@ -296,3 +296,16 @@ class RequisitionLine(Base):
     unit_id: Mapped[uuid.UUID]
     estimated_unit_price: Mapped[Decimal | None] = mapped_column(Money)
     specification: Mapped[str | None]
+
+
+class RequisitionAttachment(Base):
+    __tablename__ = "requisition_attachments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    requisition_id: Mapped[uuid.UUID]
+    filename: Mapped[str]
+    content_type: Mapped[str]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    storage_key: Mapped[str]
+    uploaded_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -10,7 +10,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import settings
 
-EXTENSIONS = ("pdf", "png", "jpg")
+EXTENSIONS = ("pdf", "png", "jpg", "xlsx")
 URL_SECONDS = 300
 
 

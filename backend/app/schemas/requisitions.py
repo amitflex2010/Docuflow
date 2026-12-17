@@ -61,3 +61,20 @@ class RequisitionOut(BaseModel):
     version: int
     lines: list[LineOut]
     total_estimate: str
+
+
+class AttachmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+
+
+class AttachmentUpload(BaseModel):
+    attachments: list[AttachmentOut]
+    rejected: list[dict]
+
+
+class FileLink(BaseModel):
+    url: str

@@ -3,56 +3,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import text
 
-SOON = (date.today() + timedelta(days=10)).isoformat()
-
-
-@pytest.fixture
-def team(client, register, login, add_member):
-    """Asha owns the organization; the others hold a role in it and sign in on demand."""
-    owner = register("a@x.com", "Asha Traders")
-    tenant = owner["tenant_id"]
-    people = {"owner": owner}
-    for name, role in [("req", "requester"), ("head", "department_head"), ("buyer", "purchase_manager"), ("other", "requester")]:
-        person = register(f"{name}@x.com", f"{name} Co")
-        add_member(tenant, person["user_id"], role)
-        people[name] = person
-
-    def as_user(name):
-        login("a@x.com" if name == "owner" else f"{name}@x.com")
-        client.put("/api/v1/session/tenant", json={"tenant_id": tenant})
-
-    as_user("owner")
-    unit = client.post("/api/v1/units", json={"code": "KG", "name": "Kilogram"}).json()
-    item = client.post("/api/v1/items", json={"code": "RM-1", "name": "Steel rod", "unit_id": unit["id"]}).json()
-    cost = client.post("/api/v1/cost-centres", json={"code": "CC1", "name": "Plant 1"}).json()
-    dept = client.post("/api/v1/departments", json={"name": "Stores", "head_user_id": people["head"]["user_id"]}).json()
-    other_dept = client.post("/api/v1/departments", json={"name": "Finance"}).json()
-    client.put(f"/api/v1/departments/{dept['id']}/members", json={"user_ids": [people["req"]["user_id"], people["head"]["user_id"]]})
-    client.put(f"/api/v1/departments/{other_dept['id']}/members", json={"user_ids": [people["other"]["user_id"]]})
-    return {"as": as_user, "people": people, "unit": unit, "item": item, "cost": cost, "dept": dept, "other_dept": other_dept, "tenant": tenant}
-
-
-def body(team, **extra):
-    base = {
-        "title": "Steel for line 2",
-        "department_id": team["dept"]["id"],
-        "cost_centre_id": team["cost"]["id"],
-        "needed_by": SOON,
-        "priority": "normal",
-        "justification": "Stock is low",
-        "lines": [
-            {"description": "Steel rod 12mm", "quantity": "100", "unit_id": team["unit"]["id"], "estimated_unit_price": "55.50"},
-            {"item_id": team["item"]["id"], "quantity": "2.5"},
-        ],
-    }
-    return {**base, **extra}
-
-
-def create(client, team, **extra):
-    response = client.post("/api/v1/requisitions", json=body(team, **extra))
-    assert response.status_code == 201, response.text
-    return response.json()
-
+from helpers import SOON, body, create
 
 def test_create_draft_with_several_lines(client, team):
     team["as"]("req")
