@@ -230,3 +230,37 @@ class DepartmentMember(Base):
     tenant_id: Mapped[uuid.UUID]
     department_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+
+
+class Supplier(Base):
+    __tablename__ = "suppliers"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    code: Mapped[str | None]
+    name: Mapped[str]
+    gstin: Mapped[str | None]
+    pan: Mapped[str | None]
+    address: Mapped[str | None]
+    payment_terms: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    status_reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierContact(Base):
+    __tablename__ = "supplier_contacts"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID]
+    name: Mapped[str]
+    email: Mapped[str | None]
+    phone: Mapped[str | None]
+    is_primary: Mapped[bool] = mapped_column(server_default="false")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierCategory(Base):
+    __tablename__ = "supplier_categories"
+    tenant_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    category_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
