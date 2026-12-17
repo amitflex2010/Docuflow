@@ -81,3 +81,42 @@ export const documentsApi = {
     return request<UploadResult>("POST", "/documents", form);
   },
 };
+
+export const ROLES = [
+  "owner",
+  "admin",
+  "requester",
+  "department_head",
+  "purchase_executive",
+  "purchase_manager",
+  "warehouse_executive",
+  "qc_executive",
+  "accounts_executive",
+  "accounts_manager",
+  "finance_approver",
+  "authorized_payer",
+  "auditor",
+];
+export type Member = { user_id: string; email: string; full_name: string; roles: string[] };
+export type OrgSettings = {
+  name: string;
+  gstin: string | null;
+  address: string | null;
+  timezone: string;
+  financial_year_start_month: number;
+};
+export type InvitationInfo = { email: string; organization: string; account_exists: boolean };
+
+export const access = {
+  requestReset: (email: string) => request<{ detail: string }>("POST", "/auth/password-reset", { email }),
+  confirmReset: (token: string, password: string) =>
+    request<void>("POST", "/auth/password-reset/confirm", { token, password }),
+  lookupInvitation: (token: string) => request<InvitationInfo>("POST", "/invitations/lookup", { token }),
+  acceptInvitation: (body: { token: string; full_name?: string; password?: string }) =>
+    request<void>("POST", "/invitations/accept", body),
+  invite: (email: string, roles: string[]) =>
+    request<{ detail: string }>("POST", "/invitations", { email, roles }),
+  members: () => request<Member[]>("GET", "/members"),
+  settings: () => request<OrgSettings>("GET", "/settings"),
+  saveSettings: (body: Omit<OrgSettings, "name">) => request<OrgSettings>("PUT", "/settings", body),
+};
