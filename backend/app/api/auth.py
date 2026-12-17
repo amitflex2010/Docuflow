@@ -83,11 +83,14 @@ def me(session: AuthSession = Depends(current_session), db: Session = Depends(ge
     )
 
 
+RESET_LIMIT_PER_HOUR = 3
+
+
 @router.post("/password-reset", status_code=202)
 def request_password_reset(body: PasswordResetRequest, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Always the same answer, so this cannot be used to find out who has an account."""
     user = db.scalar(select(User).where(User.email == body.email))
-    if user is not None:
+    if user is not None and tokens.recent(db, tokens.PASSWORD_RESET, user.email, timedelta(hours=1)) < RESET_LIMIT_PER_HOUR:
         token = tokens.issue(db, tokens.PASSWORD_RESET, user.email, timedelta(hours=1), user_id=user.id)
         db.commit()
         link = f"{settings.app_url}/reset-password?token={token}"

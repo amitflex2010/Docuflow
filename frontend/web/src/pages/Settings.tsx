@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { access, ROLES, type Member, type OrgSettings } from "../services/api";
+import { access, procurement, ROLES, type Member, type OrgSettings } from "../services/api";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -27,9 +27,13 @@ export default function Settings({ permissions }: { permissions: string[] }) {
       <h3>People</h3>
       <ul>
         {members.map((m) => (
-          <li key={m.user_id}>
-            {m.email} <small>{m.roles.map((r) => r.replace(/_/g, " ")).join(", ")}</small>
-          </li>
+          <MemberRow
+            key={m.user_id}
+            member={m}
+            canManage={canInvite}
+            onChanged={(updated) => setMembers(members.map((x) => (x.user_id === updated.user_id ? updated : x)))}
+            onRemoved={() => setMembers(members.filter((x) => x.user_id !== m.user_id))}
+          />
         ))}
       </ul>
       {canInvite && <InviteForm />}
@@ -130,5 +134,71 @@ function Details({ initial, canEdit }: { initial: OrgSettings; canEdit: boolean 
       {message && <p role="status">{message}</p>}
       {canEdit && <button type="submit">Save details</button>}
     </form>
+  );
+}
+
+function MemberRow({
+  member,
+  canManage,
+  onChanged,
+  onRemoved,
+}: {
+  member: Member;
+  canManage: boolean;
+  onChanged: (m: Member) => void;
+  onRemoved: () => void;
+}) {
+  const [roles, setRoles] = useState<string[]>(member.roles);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function run(action: () => Promise<void>) {
+    setMessage("");
+    setError("");
+    try {
+      await action();
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  }
+
+  return (
+    <li>
+      <span>{member.email}</span> <small>{member.roles.map((r) => r.replace(/_/g, " ")).join(", ")}</small>
+      {canManage && (
+        <>
+          <fieldset>
+            <legend>{`Roles for ${member.email}`}</legend>
+            {ROLES.map((role) => (
+              <label key={role}>
+                <input
+                  type="checkbox"
+                  aria-label={`${member.email}: ${role}`}
+                  checked={roles.includes(role)}
+                  onChange={(e) => setRoles(e.target.checked ? [...roles, role] : roles.filter((r) => r !== role))}
+                />
+                {role}
+              </label>
+            ))}
+          </fieldset>
+          <button
+            type="button"
+            onClick={() =>
+              run(async () => {
+                onChanged(await procurement.changeRoles(member.user_id, roles));
+                setMessage("Roles saved.");
+              })
+            }
+          >
+            Save roles
+          </button>
+          <button type="button" onClick={() => run(async () => { await procurement.removeMember(member.user_id); onRemoved(); })}>
+            Remove
+          </button>
+          {error && <p role="alert">{error}</p>}
+          {message && <p role="status">{message}</p>}
+        </>
+      )}
+    </li>
   );
 }

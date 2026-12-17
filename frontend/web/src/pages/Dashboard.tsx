@@ -1,12 +1,24 @@
 import { useState } from "react";
 import { api, type Me } from "../services/api";
 import Documents from "./Documents";
+import Approvals from "./Approvals";
+import Masters from "./Masters";
+import Requisitions from "./Requisitions";
 import Settings from "./Settings";
 
 export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Promise<void> }) {
   const [error, setError] = useState("");
-  const [showSettings, setShowSettings] = useState(false);
+  const [view, setView] = useState("documents");
   const active = me.organizations.find((o) => o.id === me.active_tenant_id);
+
+  const can = (permission: string) => me.permissions.includes(permission);
+  const tabs: [string, string][] = [
+    ["documents", "Documents"],
+    ...(can("requisitions.create") || can("requisitions.read_all") ? [["requisitions", "Requisitions"] as [string, string]] : []),
+    ...(can("approvals.read") ? [["approvals", "Approvals"] as [string, string]] : []),
+    ...(can("masters.read") ? [["masters", "Masters"] as [string, string]] : []),
+    ...(can("members.read") ? [["settings", "Settings"] as [string, string]] : []),
+  ];
 
   async function run(action: () => Promise<void>) {
     setError("");
@@ -35,11 +47,6 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
             </select>
           </label>
         )}
-        {(me.permissions.includes("members.read")) && active && (
-          <button type="button" onClick={() => setShowSettings(!showSettings)}>
-            Settings
-          </button>
-        )}
         <span>{me.user.full_name}</span>
         <button type="button" onClick={() => run(api.logout)}>
           Sign out
@@ -47,15 +54,24 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
       </header>
       <main className="page">
         {error && <p role="alert">{error}</p>}
+        {active && (
+          <nav>
+            {tabs.map(([key, name]) => (
+              <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>
+                {name}
+              </button>
+            ))}
+          </nav>
+        )}
         {active ? (
           <>
             <h1>{active.name}</h1>
             <p>Your role: {active.roles.map((r) => r.replace(/_/g, " ")).join(", ")}</p>
-            {showSettings ? (
-              <Settings key={active.id} permissions={me.permissions} />
-            ) : (
-              <Documents key={active.id} canUpload={me.permissions.includes("documents.upload")} />
-            )}
+            {view === "requisitions" && <Requisitions key={active.id} userId={me.user.id} canCreate={can("requisitions.create")} />}
+            {view === "approvals" && <Approvals key={active.id} />}
+            {view === "masters" && <Masters key={active.id} canManage={can("masters.manage")} />}
+            {view === "settings" && <Settings key={active.id} permissions={me.permissions} />}
+            {view === "documents" && <Documents key={active.id} canUpload={can("documents.upload")} />}
           </>
         ) : (
           <p>Choose an organization to continue.</p>

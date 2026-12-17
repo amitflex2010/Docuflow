@@ -82,11 +82,14 @@ def test_tenant_endpoints_need_a_session(client):
     assert client.post("/api/v1/organizations", json={"name": "X"}).status_code == 401
 
 
-def test_context_does_not_survive_the_transaction(two_tenants):
+def test_context_does_not_leak_to_the_next_session_on_the_same_connection(two_tenants):
+    # Within one session the context is kept across commits (see test_review_findings);
+    # a different session reusing the pooled connection must start with none.
     tenant_a, _ = two_tenants["a"]
     with SessionLocal.kw["bind"].connect() as connection:
-        with SessionLocal(bind=connection) as db:
-            with db.begin():
-                set_context(db, tenant_id=tenant_a)
-            with db.begin():
-                assert not db.scalar(text("select current_setting('app.tenant_id', true)"))
+        with SessionLocal(bind=connection) as first:
+            with first.begin():
+                set_context(first, tenant_id=tenant_a)
+        with SessionLocal(bind=connection) as second:
+            with second.begin():
+                assert not second.scalar(text("select current_setting('app.tenant_id', true)"))

@@ -172,3 +172,189 @@ class EmailToken(Base):
     roles: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Unit(Base):
+    __tablename__ = "units"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    code: Mapped[str]
+    name: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ItemCategory(Base):
+    __tablename__ = "item_categories"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    name: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Item(Base):
+    __tablename__ = "items"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    code: Mapped[str]
+    name: Mapped[str]
+    description: Mapped[str | None]
+    category_id: Mapped[uuid.UUID | None]
+    unit_id: Mapped[uuid.UUID]
+    active: Mapped[bool] = mapped_column(server_default="true")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CostCentre(Base):
+    __tablename__ = "cost_centres"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    code: Mapped[str]
+    name: Mapped[str]
+    active: Mapped[bool] = mapped_column(server_default="true")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Department(Base):
+    __tablename__ = "departments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    name: Mapped[str]
+    head_user_id: Mapped[uuid.UUID | None]
+    active: Mapped[bool] = mapped_column(server_default="true")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class DepartmentMember(Base):
+    __tablename__ = "department_members"
+    tenant_id: Mapped[uuid.UUID]
+    department_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+
+
+class Supplier(Base):
+    __tablename__ = "suppliers"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    code: Mapped[str | None]
+    name: Mapped[str]
+    gstin: Mapped[str | None]
+    pan: Mapped[str | None]
+    address: Mapped[str | None]
+    payment_terms: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    status_reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierContact(Base):
+    __tablename__ = "supplier_contacts"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID]
+    name: Mapped[str]
+    email: Mapped[str | None]
+    phone: Mapped[str | None]
+    is_primary: Mapped[bool] = mapped_column(server_default="false")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierCategory(Base):
+    __tablename__ = "supplier_categories"
+    tenant_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    category_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+
+
+class Requisition(Base):
+    __tablename__ = "purchase_requisitions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    number: Mapped[str | None]
+    title: Mapped[str]
+    requester_id: Mapped[uuid.UUID]
+    department_id: Mapped[uuid.UUID]
+    cost_centre_id: Mapped[uuid.UUID | None]
+    needed_by: Mapped[date | None]
+    priority: Mapped[str] = mapped_column(server_default="normal")
+    justification: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="draft")
+    submitted_at: Mapped[datetime | None]
+    version: Mapped[int] = mapped_column(server_default="1")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RequisitionLine(Base):
+    __tablename__ = "purchase_requisition_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    requisition_id: Mapped[uuid.UUID]
+    line_no: Mapped[int]
+    item_id: Mapped[uuid.UUID | None]
+    description: Mapped[str]
+    quantity: Mapped[Decimal] = mapped_column(Quantity)
+    unit_id: Mapped[uuid.UUID]
+    estimated_unit_price: Mapped[Decimal | None] = mapped_column(Money)
+    specification: Mapped[str | None]
+
+
+class RequisitionAttachment(Base):
+    __tablename__ = "requisition_attachments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    requisition_id: Mapped[uuid.UUID]
+    filename: Mapped[str]
+    content_type: Mapped[str]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    storage_key: Mapped[str]
+    uploaded_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ApprovalPolicy(Base):
+    __tablename__ = "approval_policies"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    object_type: Mapped[str]
+    version: Mapped[int]
+    steps: Mapped[list] = mapped_column(JSONB)
+    active: Mapped[bool] = mapped_column(server_default="true")
+
+
+class ApprovalInstance(Base):
+    __tablename__ = "approval_instances"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    object_type: Mapped[str]
+    object_id: Mapped[uuid.UUID]
+    policy_id: Mapped[uuid.UUID]
+    policy_version: Mapped[int]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    decided_at: Mapped[datetime | None]
+
+
+class ApprovalTask(Base):
+    __tablename__ = "approval_tasks"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    instance_id: Mapped[uuid.UUID]
+    step_no: Mapped[int]
+    assignee_user_id: Mapped[uuid.UUID | None]
+    assignee_permission: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    decided_by: Mapped[uuid.UUID | None]
+    decided_at: Mapped[datetime | None]
+    reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Comment(Base):
+    __tablename__ = "comments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    object_type: Mapped[str]
+    object_id: Mapped[uuid.UUID]
+    user_id: Mapped[uuid.UUID | None]
+    body: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

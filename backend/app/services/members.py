@@ -29,12 +29,12 @@ def validate_roles(roles: list[str]) -> list[str]:
     return roles
 
 
-def _guard(context: TenantContext, user_id: uuid.UUID, before: list[str], after: list[str]):
+def _guard(context: TenantContext, owners: int, before: list[str], after: list[str]):
     """Only an owner may grant or take away ownership, and one owner must always remain."""
     changes_ownership = ("owner" in before) != ("owner" in after)
     if changes_ownership and "owner" not in context.roles:
         raise NotAllowed
-    if "owner" in before and "owner" not in after and members.lock_owner_count(context.db, context.tenant_id) <= 1:
+    if "owner" in before and "owner" not in after and owners <= 1:
         raise LastOwner
 
 
@@ -51,22 +51,25 @@ def _audit(context: TenantContext, action: str, user_id: uuid.UUID, before, afte
 
 def set_roles(context: TenantContext, user_id: uuid.UUID, roles: list[str]) -> None:
     roles = validate_roles(roles)
+    # Owners are locked first, in a fixed order, so two demotions at once cannot deadlock.
+    owners = members.lock_owner_count(context.db, context.tenant_id)
     membership = members.lock_membership(context.db, context.tenant_id, user_id)
     if membership is None:
         raise NotFound
     before = list(membership.roles)
-    _guard(context, user_id, before, roles)
+    _guard(context, owners, before, roles)
     membership.roles = roles
     _audit(context, "member.roles_changed", user_id, before, roles)
     context.db.commit()
 
 
 def remove_member(context: TenantContext, user_id: uuid.UUID) -> None:
+    owners = members.lock_owner_count(context.db, context.tenant_id)
     membership = members.lock_membership(context.db, context.tenant_id, user_id)
     if membership is None:
         raise NotFound
     before = list(membership.roles)
-    _guard(context, user_id, before, [])
+    _guard(context, owners, before, [])
     context.db.delete(membership)
     _audit(context, "member.removed", user_id, before, [])
     context.db.commit()

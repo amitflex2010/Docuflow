@@ -10,27 +10,43 @@ PERMISSIONS = frozenset(
         "documents.read",
         "documents.upload",
         "documents.retry",
+        "masters.read",
+        "masters.manage",
+        "suppliers.read",
+        "suppliers.manage",
+        "requisitions.create",
+        "requisitions.read_all",
+        "requisitions.approve",
+        "approvals.read",
     }
 )
 
 _DOCUMENTS = {"documents.read", "documents.upload", "documents.retry"}
+_READ_MASTERS = {"masters.read", "suppliers.read"}
+_PURCHASING = {"masters.manage", "suppliers.manage", "requisitions.create", "requisitions.read_all"} | _READ_MASTERS
+_REQUESTER = {"requisitions.create"} | _READ_MASTERS
 
 # Later sprints add permissions to these roles as their features arrive.
 SYSTEM_ROLES: dict[str, set[str]] = {
     "owner": set(PERMISSIONS),
     "admin": set(PERMISSIONS),
-    "requester": {"members.read"},
-    "department_head": {"members.read"},
-    "purchase_executive": {"members.read"},
-    "purchase_manager": {"members.read"},
-    "warehouse_executive": {"members.read"},
-    "qc_executive": {"members.read"},
-    "accounts_executive": {"members.read"} | _DOCUMENTS,
-    "accounts_manager": {"members.read"} | _DOCUMENTS,
-    "finance_approver": {"members.read", "documents.read"},
-    "authorized_payer": {"members.read"},
-    "auditor": {"members.read", "documents.read", "audit.read"},
+    "requester": {"members.read"} | _REQUESTER,
+    "department_head": {"members.read", "requisitions.approve", "approvals.read"} | _REQUESTER,
+    "purchase_executive": {"members.read"} | _PURCHASING,
+    "purchase_manager": {"members.read", "requisitions.approve", "approvals.read"} | _PURCHASING,
+    "warehouse_executive": {"members.read"} | _READ_MASTERS,
+    "qc_executive": {"members.read"} | _READ_MASTERS,
+    "accounts_executive": {"members.read"} | _DOCUMENTS | _READ_MASTERS,
+    "accounts_manager": {"members.read"} | _DOCUMENTS | _READ_MASTERS,
+    "finance_approver": {"members.read", "documents.read"} | _READ_MASTERS,
+    "authorized_payer": {"members.read"} | _READ_MASTERS,
+    "auditor": {"members.read", "documents.read", "audit.read", "requisitions.read_all"} | _READ_MASTERS,
 }
+
+
+def roles_granting(*permissions: str) -> list[str]:
+    """The roles that carry every one of the permissions, for queries such as roles && ARRAY[...]."""
+    return sorted(role for role, granted in SYSTEM_ROLES.items() if all(p in granted for p in permissions))
 
 
 def permissions_for(roles: Iterable[str]) -> frozenset[str]:

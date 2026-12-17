@@ -17,9 +17,15 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 
+from app.core import security
 from app.core.config import settings
 
-TABLES = "number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
+# Password hashing is deliberately slow; tests register and sign in dozens of people.
+from argon2 import PasswordHasher  # noqa: E402
+
+security._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)
+
+TABLES = "comments, approval_tasks, approval_instances, approval_policies, requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")
@@ -149,3 +155,29 @@ def mailbox(monkeypatch):
     sent = []
     monkeypatch.setattr(email, "deliver", lambda to, subject, body: sent.append((to, subject, body)))
     return sent
+
+
+@pytest.fixture
+def team(client, register, login, add_member):
+    """Asha owns the organization; the others hold a role in it and sign in on demand."""
+    owner = register("a@x.com", "Asha Traders")
+    tenant = owner["tenant_id"]
+    people = {"owner": owner}
+    for name, role in [("req", "requester"), ("head", "department_head"), ("buyer", "purchase_manager"), ("other", "requester")]:
+        person = register(f"{name}@x.com", f"{name} Co")
+        add_member(tenant, person["user_id"], role)
+        people[name] = person
+
+    def as_user(name):
+        login("a@x.com" if name == "owner" else f"{name}@x.com")
+        client.put("/api/v1/session/tenant", json={"tenant_id": tenant})
+
+    as_user("owner")
+    unit = client.post("/api/v1/units", json={"code": "KG", "name": "Kilogram"}).json()
+    item = client.post("/api/v1/items", json={"code": "RM-1", "name": "Steel rod", "unit_id": unit["id"]}).json()
+    cost = client.post("/api/v1/cost-centres", json={"code": "CC1", "name": "Plant 1"}).json()
+    dept = client.post("/api/v1/departments", json={"name": "Stores", "head_user_id": people["head"]["user_id"]}).json()
+    other_dept = client.post("/api/v1/departments", json={"name": "Finance"}).json()
+    client.put(f"/api/v1/departments/{dept['id']}/members", json={"user_ids": [people["req"]["user_id"], people["head"]["user_id"]]})
+    client.put(f"/api/v1/departments/{other_dept['id']}/members", json={"user_ids": [people["other"]["user_id"]]})
+    return {"as": as_user, "people": people, "unit": unit, "item": item, "cost": cost, "dept": dept, "other_dept": other_dept, "tenant": tenant}

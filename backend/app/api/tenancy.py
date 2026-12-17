@@ -68,8 +68,6 @@ def change_roles(user_id: uuid.UUID, body: NewRoles, context: TenantContext = De
         member_changes.set_roles(context, user_id, body.roles)
     except (member_changes.NotFound, member_changes.NotAllowed, member_changes.LastOwner, member_changes.InvalidRoles) as error:
         raise _member_error(error)
-    # The commit ended the transaction, and with it the tenant setting.
-    set_context(context.db, tenant_id=context.tenant_id)
     return members.get_member(context.db, context.tenant_id, user_id)
 
 

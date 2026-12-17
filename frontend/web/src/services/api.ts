@@ -120,3 +120,82 @@ export const access = {
   settings: () => request<OrgSettings>("GET", "/settings"),
   saveSettings: (body: Omit<OrgSettings, "name">) => request<OrgSettings>("PUT", "/settings", body),
 };
+
+export type Named = { id: string; name: string; code?: string };
+export type Department = { id: string; name: string; head_user_id: string | null; member_ids: string[] };
+export type Line = {
+  line_no: number;
+  item_id: string | null;
+  description: string;
+  quantity: string;
+  unit_id: string;
+  estimated_unit_price: string | null;
+  specification: string | null;
+};
+export type Requisition = {
+  id: string;
+  number: string | null;
+  title: string;
+  requester_id: string;
+  department_id: string;
+  cost_centre_id: string | null;
+  needed_by: string | null;
+  priority: string;
+  justification: string | null;
+  status: string;
+  version: number;
+  lines: Line[];
+  total_estimate: string;
+};
+export type RequisitionInput = {
+  title: string;
+  department_id: string;
+  cost_centre_id: string | null;
+  needed_by: string | null;
+  priority: string;
+  justification: string | null;
+  lines: { description: string; quantity: string; unit_id: string; estimated_unit_price: string | null }[];
+};
+export type InboxItem = {
+  task_id: string;
+  requisition_id: string;
+  number: string | null;
+  title: string;
+  total_estimate: string;
+  needed_by: string | null;
+};
+export type Supplier = { id: string; name: string; status: string; gstin: string | null };
+export type Comment = { id: string; user_id: string | null; body: string; created_at: string };
+export type Approval = { id: string; status: string; tasks: { id: string; status: string; reason: string | null }[] };
+
+export const procurement = {
+  departments: () => request<Department[]>("GET", "/departments"),
+  units: () => request<Named[]>("GET", "/units"),
+  costCentres: () => request<Named[]>("GET", "/cost-centres"),
+  items: () => request<Named[]>("GET", "/items"),
+  createDepartment: (name: string, head_user_id: string | null) =>
+    request<Department>("POST", "/departments", { name, head_user_id }),
+  setDepartmentMembers: (id: string, user_ids: string[]) =>
+    request<Department>("PUT", `/departments/${id}/members`, { user_ids }),
+  members: () => request<Member[]>("GET", "/members"),
+  createUnit: (code: string, name: string) => request<Named>("POST", "/units", { code, name }),
+  createItem: (code: string, name: string, unit_id: string) => request<Named>("POST", "/items", { code, name, unit_id }),
+  suppliers: () => request<Supplier[]>("GET", "/suppliers"),
+  createSupplier: (name: string, gstin: string | null) => request<Supplier>("POST", "/suppliers", { name, gstin }),
+  setSupplierStatus: (id: string, status: string, reason: string | null) =>
+    request<Supplier>("POST", `/suppliers/${id}/status`, { status, reason }),
+  requisitions: () => request<Requisition[]>("GET", "/requisitions"),
+  createRequisition: (body: RequisitionInput) => request<Requisition>("POST", "/requisitions", body),
+  updateRequisition: (id: string, body: RequisitionInput & { version: number }) =>
+    request<Requisition>("PUT", `/requisitions/${id}`, body),
+  submitRequisition: (id: string) => request<Requisition>("POST", `/requisitions/${id}/submit`),
+  cancelRequisition: (id: string) => request<Requisition>("POST", `/requisitions/${id}/cancel`),
+  comments: (id: string) => request<Comment[]>("GET", `/requisitions/${id}/comments`),
+  addComment: (id: string, body: string) => request<Comment>("POST", `/requisitions/${id}/comments`, { body }),
+  approvalHistory: (id: string) => request<Approval[]>("GET", `/requisitions/${id}/approval`),
+  inbox: () => request<InboxItem[]>("GET", "/approvals/inbox"),
+  decide: (taskId: string, action: "approve" | "reject" | "return", reason: string | null) =>
+    request<unknown>("POST", `/approvals/tasks/${taskId}/${action}`, { reason }),
+  changeRoles: (userId: string, roles: string[]) => request<Member>("PUT", `/members/${userId}/roles`, { roles }),
+  removeMember: (userId: string) => request<void>("DELETE", `/members/${userId}`),
+};

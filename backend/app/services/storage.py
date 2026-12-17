@@ -10,7 +10,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import settings
 
-EXTENSIONS = ("pdf", "png", "jpg")
+EXTENSIONS = ("pdf", "png", "jpg", "xlsx")
 URL_SECONDS = 300
 
 
@@ -73,6 +73,10 @@ class Storage:
     def get(self, tenant_id: uuid.UUID, key: str) -> bytes:
         self._check_key(tenant_id, key)
         return self._internal.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+
+    def delete(self, tenant_id: uuid.UUID, key: str) -> None:
+        self._check_key(tenant_id, key)
+        self._internal.delete_object(Bucket=self.bucket, Key=key)
 
     def signed_url(self, tenant_id: uuid.UUID, key: str) -> str:
         self._check_key(tenant_id, key)

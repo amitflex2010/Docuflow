@@ -42,6 +42,21 @@ Settings hold GSTIN, address, time zone and the financial year start. `next_numb
 `backend/app/services/settings.py` hands out numbers such as `PR-2026-27-0001`, one counter
 per organization, series and financial year, with no gaps.
 
+## Suppliers, items and requisitions
+
+A requester raises a requisition (lines, attachments), submits it, and the department
+head approves, rejects or returns it with a reason. Approved requisitions are ready for an
+RFQ (next sprint). States and rules are in `docs/requisition-states.md`.
+
+- Reference data: units, item categories, items, cost centres, departments (with a head and
+  members) and suppliers (status lifecycle, contacts, categories).
+- Attachments: PDF, PNG, JPEG and `.xlsx` (never macro workbooks), up to 10 MB and 10 per
+  requisition. They are stored privately and opened through short-lived links; they are not read.
+- Approvals use a general policy / instance / task model with one configured policy
+  (department head). Multi-step policies come later without new tables.
+- Every table with a `tenant_id` must have forced row-level security; a test enforces it.
+- Branches are named by sprint (`sprint2`, `sprint3`, ...), one pull request each.
+
 ## Invoice processing
 
 Upload PDF, PNG or JPEG files (up to 10 MB and 20 pages each, 20 at a time). The
