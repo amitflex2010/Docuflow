@@ -20,6 +20,9 @@ type Props = {
 export default function RfqForm({ requisition, initial, onSaved, onCancel }: Props) {
   const [suppliers, setSuppliers] = useState<SupplierDetail[]>([]);
   const [title, setTitle] = useState(initial?.title ?? requisition?.title ?? "");
+  const [specification, setSpecification] = useState(initial?.specification ?? "");
+  const [delivery, setDelivery] = useState(initial?.delivery_terms ?? "");
+  const [payment, setPayment] = useState(initial?.payment_terms ?? "");
   const [deadline, setDeadline] = useState(toLocal(initial?.deadline ?? null));
   const [lines, setLines] = useState<number[]>(requisition?.lines.map((l) => l.line_no) ?? []);
   const [chosen, setChosen] = useState<Record<string, string>>(
@@ -53,7 +56,14 @@ export default function RfqForm({ requisition, initial, onSaved, onCancel }: Pro
     setError("");
     setBusy(true);
     try {
-      const body = { title: title.trim(), deadline: toInstant(deadline) };
+      const text = (v: string) => v.trim() || null;
+      const body = {
+        title: title.trim(),
+        specification: text(specification),
+        delivery_terms: text(delivery),
+        payment_terms: text(payment),
+        deadline: toInstant(deadline),
+      };
       let rfq = initial
         ? await rfqApi.update(initial.id, { ...body, version: initial.version })
         : await rfqApi.create(requisition!.id, { ...body, line_nos: lines });
@@ -80,6 +90,18 @@ export default function RfqForm({ requisition, initial, onSaved, onCancel }: Pro
       <label>
         Deadline
         <input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+      </label>
+      <label>
+        Specification
+        <textarea value={specification} onChange={(e) => setSpecification(e.target.value)} maxLength={1000} />
+      </label>
+      <label>
+        Delivery terms
+        <input value={delivery} onChange={(e) => setDelivery(e.target.value)} maxLength={1000} />
+      </label>
+      <label>
+        Payment terms
+        <input value={payment} onChange={(e) => setPayment(e.target.value)} maxLength={1000} />
       </label>
       {requisition && (
         <fieldset>

@@ -123,12 +123,16 @@ test("a buyer creates an RFQ from an approved requisition, picks lines and suppl
   await user.clear(screen.getByLabelText("Title"));
   await user.type(screen.getByLabelText("Title"), "Steel for line 2");
   await user.type(screen.getByLabelText("Deadline"), "2027-01-10T10:00");
+  await user.type(screen.getByLabelText("Delivery terms"), "Within 30 days");
   await user.click(screen.getByLabelText("Line 2: Bolts")); // untick: only line 1 is asked about
   await user.click(await screen.findByLabelText("Supplier: Acme Steels"));
   await user.click(screen.getByRole("button", { name: "Save draft" }));
   expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
   expect(calls.find((c) => c.key === "POST /api/v1/requisitions/r1/rfqs")?.body).toEqual({
     title: "Steel for line 2",
+    specification: null,
+    delivery_terms: "Within 30 days",
+    payment_terms: null,
     deadline: new Date("2027-01-10T10:00").toISOString(),
     line_nos: [1],
   });
@@ -246,4 +250,28 @@ test("a failed supplier sign-in shows one generic message", async () => {
   await user.type(screen.getByLabelText("Password"), "wrong password!");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Email or password is incorrect.");
+});
+
+test("editing a draft sends its terms back instead of erasing them", async () => {
+  const draft = rfq("draft", { specification: "Grade 60", delivery_terms: "Within 30 days", payment_terms: "Net 45" });
+  const calls = fakeApi({
+    "GET /api/v1/auth/me": () => me(BUYER),
+    "GET /api/v1/rfqs": () => ({ status: 200, body: [draft] }),
+    "GET /api/v1/rfqs/q1": () => ({ status: 200, body: draft }),
+    "PUT /api/v1/rfqs/q1": () => ({ status: 200, body: draft }),
+    "PUT /api/v1/rfqs/q1/invitations": () => ({ status: 200, body: draft }),
+    ...supplierRoutes,
+    ...lookups,
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "RFQs" }));
+  await user.click(await screen.findByRole("button", { name: /Steel for line 2/ }));
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  expect((screen.getByLabelText("Delivery terms") as HTMLInputElement).value).toBe("Within 30 days");
+  await user.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByRole("button", { name: "Publish" });
+  expect(calls.find((c) => c.key === "PUT /api/v1/rfqs/q1")?.body).toMatchObject({
+    specification: "Grade 60", delivery_terms: "Within 30 days", payment_terms: "Net 45", version: 1,
+  });
 });
