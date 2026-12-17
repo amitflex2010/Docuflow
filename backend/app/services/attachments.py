@@ -1,4 +1,5 @@
 """Files attached to a requisition. Stored privately; never read or processed by the server."""
+import logging
 import uuid
 from collections.abc import Iterable
 from datetime import datetime, timezone
@@ -11,6 +12,7 @@ from app.services import files, requisitions
 from app.services.masters import Missing
 from app.services.storage import Storage
 
+log = logging.getLogger("docuflow.attachments")
 MAX_ATTACHMENTS = 10
 
 
@@ -99,9 +101,15 @@ def file_url(context: TenantContext, storage: Storage, requisition_id: uuid.UUID
     return storage.signed_url(context.tenant_id, attachment.storage_key)
 
 
-def remove(context: TenantContext, requisition_id: uuid.UUID, attachment_id: uuid.UUID) -> None:
+def remove(context: TenantContext, storage: Storage, requisition_id: uuid.UUID, attachment_id: uuid.UUID) -> None:
     _editable_by_me(context, requisition_id)
     attachment = _one(context, requisition_id, attachment_id)
+    key = attachment.storage_key
     context.db.delete(attachment)
     _audit(context, "requisition.attachment_removed", requisition_id, attachment_id)
     context.db.commit()
+    # After the commit: if this fails the row is already gone, and a stray file is the lesser harm.
+    try:
+        storage.delete(context.tenant_id, key)
+    except Exception:
+        log.exception("a removed attachment's file could not be deleted")

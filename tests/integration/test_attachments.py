@@ -122,3 +122,18 @@ def test_delete_while_editable_and_audit(client, team, draft):
     team["as"]("owner")
     actions = [e["action"] for e in client.get("/api/v1/audit-logs").json() if e["action"].startswith("requisition.attachment")]
     assert sorted(actions) == ["requisition.attachment_added", "requisition.attachment_removed"]
+
+
+def test_removing_an_attachment_deletes_the_stored_file(client, team, draft, owner_engine):
+    from app.services.storage import get_storage
+
+    attach(client, draft, ("secret.pdf", samples.pdf()))
+    with owner_engine.begin() as c:
+        c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": team["tenant"]})
+        key = c.scalar(text("select storage_key from requisition_attachments"))
+    storage = get_storage()
+    assert storage.get(team["tenant"], key)  # it is stored
+    attachment = client.get(f"/api/v1/requisitions/{draft['id']}/attachments").json()[0]
+    assert client.delete(f"/api/v1/requisitions/{draft['id']}/attachments/{attachment['id']}").status_code == 204
+    with pytest.raises(Exception):
+        storage.get(team["tenant"], key)

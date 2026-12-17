@@ -97,6 +97,9 @@ def attachment_file(
 
 @router.delete("/{requisition_id}/attachments/{attachment_id}", status_code=204)
 def remove_attachment(
-    requisition_id: uuid.UUID, attachment_id: uuid.UUID, context: TenantContext = Depends(can_create)
+    requisition_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    context: TenantContext = Depends(can_create),
+    storage: Storage = Depends(get_storage),
 ):
-    guarded(lambda: attachments.remove(context, requisition_id, attachment_id))
+    guarded(lambda: attachments.remove(context, storage, requisition_id, attachment_id))
