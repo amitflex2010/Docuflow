@@ -3,6 +3,7 @@ name: docuflow
 # What the running API gets. It never receives the schema owner's password.
 x-app-env: &app-env
   DATABASE_URL: postgresql+psycopg://docuflow_app:${DB_APP_PASSWORD:?copy .env.example to .env}@db:5432/docuflow
+  SUPPLIER_DATABASE_URL: postgresql+psycopg://docuflow_supplier:${DB_SUPPLIER_PASSWORD:?add DB_SUPPLIER_PASSWORD to .env}@db:5432/docuflow
   REDIS_URL: redis://redis:6379/0
   S3_ENDPOINT: http://storage:9000
   S3_PUBLIC_ENDPOINT: http://localhost:9010
@@ -27,6 +28,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
+      DB_SUPPLIER_PASSWORD: ${DB_SUPPLIER_PASSWORD:?}
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./infrastructure/docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
@@ -130,6 +132,7 @@ services:
       <<: *app-env
       OWNER_DATABASE_URL: postgresql+psycopg://docuflow_owner:${DB_OWNER_PASSWORD:?}@db:5432/docuflow
       TEST_DATABASE_URL: postgresql+psycopg://docuflow_app:${DB_APP_PASSWORD}@db:5432/docuflow_test
+      TEST_SUPPLIER_DATABASE_URL: postgresql+psycopg://docuflow_supplier:${DB_SUPPLIER_PASSWORD}@db:5432/docuflow_test
       TEST_OWNER_DATABASE_URL: postgresql+psycopg://docuflow_owner:${DB_OWNER_PASSWORD}@db:5432/docuflow_test
     depends_on:
       db:

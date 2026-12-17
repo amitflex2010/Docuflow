@@ -170,6 +170,7 @@ class EmailToken(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     tenant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
     roles: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    supplier_id: Mapped[uuid.UUID | None]
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -357,4 +358,27 @@ class Comment(Base):
     object_id: Mapped[uuid.UUID]
     user_id: Mapped[uuid.UUID | None]
     body: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierUser(Base):
+    """A person at a supplier who signs in to the portal. Not a member of the organization."""
+
+    __tablename__ = "supplier_users"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID]
+    email: Mapped[str]
+    full_name: Mapped[str]
+    password_hash: Mapped[str]
+    active: Mapped[bool] = mapped_column(server_default="true")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierSession(Base):
+    __tablename__ = "supplier_sessions"
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    tenant_id: Mapped[uuid.UUID]
+    supplier_user_id: Mapped[uuid.UUID]
+    expires_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
