@@ -235,3 +235,41 @@ test("a returned requisition can be edited and saved again", async () => {
   expect(await screen.findByRole("heading", { name: "Steel with quotes" })).toBeTruthy();
   expect(calls.find((c) => c.key === "PUT /api/v1/requisitions/r1")?.body).toMatchObject({ title: "Steel with quotes", version: 3 });
 });
+
+test("masters creates a department with a head and members", async () => {
+  const departments: unknown[] = [];
+  const calls = fakeApi({
+    "GET /api/v1/auth/me": () => me(ALL),
+    ...lookups,
+    "GET /api/v1/departments": () => ({ status: 200, body: departments }),
+    "GET /api/v1/suppliers": () => ({ status: 200, body: [] }),
+    "GET /api/v1/members": () => ({
+      status: 200,
+      body: [
+        { user_id: "u1", email: "a@x.com", full_name: "Asha", roles: ["owner"] },
+        { user_id: "u2", email: "b@x.com", full_name: "Bala", roles: ["requester"] },
+        { user_id: "u3", email: "c@x.com", full_name: "Chitra", roles: ["department_head"] },
+      ],
+    }),
+    "POST /api/v1/departments": () => {
+      const row = { id: "d9", name: "Stores", head_user_id: "u3", member_ids: [] };
+      departments.push(row);
+      return { status: 201, body: row };
+    },
+    "PUT /api/v1/departments/d9/members": () => {
+      departments[0] = { id: "d9", name: "Stores", head_user_id: "u3", member_ids: ["u2", "u3"] };
+      return { status: 200, body: departments[0] };
+    },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Masters" }));
+  await user.type(await screen.findByLabelText("Department name"), "Stores");
+  await user.selectOptions(screen.getByLabelText("Department head"), "u3");
+  await user.click(screen.getByLabelText("Member: b@x.com"));
+  await user.click(screen.getByRole("button", { name: "Add department" }));
+  expect(await screen.findByText(/Stores/)).toBeTruthy();
+  expect(calls.find((c) => c.key === "POST /api/v1/departments")?.body).toEqual({ name: "Stores", head_user_id: "u3" });
+  // The head always belongs to the department, so people raising requisitions there can be approved.
+  expect(calls.find((c) => c.key === "PUT /api/v1/departments/d9/members")?.body).toEqual({ user_ids: ["u2", "u3"] });
+});

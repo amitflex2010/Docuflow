@@ -1,22 +1,31 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { procurement, type Named, type Supplier } from "../services/api";
+import { procurement, type Department, type Member, type Named, type Supplier } from "../services/api";
 
 export default function Masters({ canManage }: { canManage: boolean }) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [units, setUnits] = useState<Named[]>([]);
   const [items, setItems] = useState<Named[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [people, setPeople] = useState<Member[]>([]);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [s, u, i] = await Promise.all([procurement.suppliers(), procurement.units(), procurement.items()]);
+      const [s, u, i, d] = await Promise.all([
+        procurement.suppliers(),
+        procurement.units(),
+        procurement.items(),
+        procurement.departments(),
+      ]);
       setSuppliers(s);
       setUnits(u);
       setItems(i);
+      setDepartments(d);
+      if (canManage) setPeople(await procurement.members());
     } catch (problem) {
       setError((problem as Error).message);
     }
-  }, []);
+  }, [canManage]);
   useEffect(() => {
     load();
   }, [load]);
@@ -71,6 +80,57 @@ export default function Masters({ canManage }: { canManage: boolean }) {
             <input name="gstin" />
           </label>
           <button type="submit">Add supplier</button>
+        </form>
+      )}
+      <h3>Departments</h3>
+      <ul>
+        {departments.map((d) => (
+          <li key={d.id}>
+            <span>{d.name}</span>{" "}
+            <small>
+              head: {people.find((p) => p.user_id === d.head_user_id)?.email ?? "none"} · {d.member_ids.length} people
+            </small>
+          </li>
+        ))}
+      </ul>
+      {canManage && (
+        <form
+          onSubmit={(e) =>
+            run(e, async (d) => {
+              const head = String(d.get("head")) || null;
+              const created = await procurement.createDepartment(String(d.get("name")).trim(), head);
+              // The head belongs to the department, so they can raise requisitions in it too.
+              const ids = new Set(d.getAll("member").map(String));
+              if (head) ids.add(head);
+              if (ids.size > 0) await procurement.setDepartmentMembers(created.id, [...ids]);
+            })
+          }
+        >
+          <label>
+            Department name
+            <input name="name" required />
+          </label>
+          <label>
+            Department head
+            <select name="head">
+              <option value="">No head yet</option>
+              {people.map((p) => (
+                <option key={p.user_id} value={p.user_id}>
+                  {p.email}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset>
+            <legend>Members</legend>
+            {people.map((p) => (
+              <label key={p.user_id}>
+                <input type="checkbox" name="member" value={p.user_id} aria-label={`Member: ${p.email}`} />
+                {p.email}
+              </label>
+            ))}
+          </fieldset>
+          <button type="submit">Add department</button>
         </form>
       )}
       <h3>Items</h3>

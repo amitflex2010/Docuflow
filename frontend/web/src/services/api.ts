@@ -173,6 +173,11 @@ export const procurement = {
   units: () => request<Named[]>("GET", "/units"),
   costCentres: () => request<Named[]>("GET", "/cost-centres"),
   items: () => request<Named[]>("GET", "/items"),
+  createDepartment: (name: string, head_user_id: string | null) =>
+    request<Department>("POST", "/departments", { name, head_user_id }),
+  setDepartmentMembers: (id: string, user_ids: string[]) =>
+    request<Department>("PUT", `/departments/${id}/members`, { user_ids }),
+  members: () => request<Member[]>("GET", "/members"),
   createUnit: (code: string, name: string) => request<Named>("POST", "/units", { code, name }),
   createItem: (code: string, name: string, unit_id: string) => request<Named>("POST", "/items", { code, name, unit_id }),
   suppliers: () => request<Supplier[]>("GET", "/suppliers"),
