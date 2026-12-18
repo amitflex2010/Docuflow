@@ -72,7 +72,7 @@ function InviteForm() {
       <fieldset>
         <legend>Roles</legend>
         {ROLES.map((role) => (
-          <label key={role}>
+          <label key={role} className="check">
             <input type="checkbox" name="role" value={role} />
             {role}
           </label>
@@ -172,7 +172,7 @@ function MemberRow({
           <fieldset>
             <legend>{`Roles for ${member.email}`}</legend>
             {ROLES.map((role) => (
-              <label key={role}>
+              <label key={role} className="check">
                 <input
                   type="checkbox"
                   aria-label={`${member.email}: ${role}`}

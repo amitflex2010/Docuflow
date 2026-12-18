@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from app.api.deps import TenantContext
 from app.models.tables import QuoteAttachment, RfqInvitation, Supplier, SupplierQuote, SupplierQuoteLine, SupplierQuoteVersion
 from app.services import evaluations, rfqs
+from app.services.quote_math import money
 from app.services.masters import Missing
 from app.services.storage import Storage
 
@@ -60,7 +61,7 @@ def _version_out(context: TenantContext, version: SupplierQuoteVersion, storage:
         for f in files
     ]
     columns = ("version_no", "valid_until", "delivery_days", "warranty_months", "payment_terms", "freight", "notes", "subtotal", "tax_total", "grand_total", "submitted_at")
-    return {**{c: getattr(version, c) for c in columns}, "lines": list(lines), "attachments": attachments}
+    return {**{c: getattr(version, c) for c in columns}, "freight": money(version.freight), "lines": list(lines), "attachments": attachments}
 
 
 def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:

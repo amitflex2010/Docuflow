@@ -34,7 +34,7 @@ def test_landed_cost_is_the_frozen_total_and_lines_line_up(world):
     view = compare(world).json()
     a, b = by_name(view, "Supplier 0"), by_name(view, "Supplier 1")
     # 100 x 55.50 less 10% = 4995.00, 2.5 x 60 = 150.00; tax 899.10 + 27.00; freight 50.
-    assert (a["net_total"], a["tax_total"], a["freight"], a["landed_total"]) == ("5145.00", "926.10", "50.0000", "6121.10")
+    assert (a["net_total"], a["tax_total"], a["freight"], a["landed_total"]) == ("5145.00", "926.10", "50.00", "6121.10")
     [history] = tenant_sql(world.tenant, "select grand_total from supplier_quote_versions where id = :i", i=a["version_id"])
     assert Decimal(a["landed_total"]) == history[0]
     assert (b["landed_total"], b["delivery_days"]) == ("6513.00", 7)
@@ -105,3 +105,12 @@ def test_an_evaluation_compares_the_pinned_versions(world):
     first = compare(world).json()["quotes"][0]
     tenant_sql(world.tenant, "update quote_evaluations set versions = '{}'::jsonb where rfq_id = :r", r=world.rfq)
     assert compare(world).json()["quotes"] == [] and first["version_no"] == 1
+
+
+def test_freight_reads_as_money_on_both_buyer_screens(world):
+    submit(world.a, world, freight="500", delivery_days=5)
+    close(world)
+    world.team["as"]("buyer")
+    assert compare(world).json()["quotes"][0]["freight"] == "500.00"
+    quotes = world.client.get(f"/api/v1/rfqs/{world.rfq}/quotes").json()
+    assert quotes["quotes"][0]["latest"]["freight"] == "500.00"

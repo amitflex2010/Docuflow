@@ -286,3 +286,14 @@ def test_another_organization_cannot_see_or_decide_an_award(world, register, log
     assert world.client.get(f"/api/v1/rfqs/{world.rfq}/awards").status_code == 404
     assert world.client.post(f"/api/v1/approvals/tasks/{task['task_id']}/approve", json={}).status_code == 404
     assert world.client.get("/api/v1/approvals/inbox").json() == []
+
+
+def test_a_settings_save_that_collides_with_another_says_so(world):
+    world.team["as"]("owner")
+    policy = world.client.get("/api/v1/settings/award-policy").json()
+    # What the other person's save leaves behind: the version number this save is about to use.
+    tenant_sql(world.tenant, "insert into approval_policies (tenant_id, object_type, version, steps, active) "
+               "select tenant_id, object_type, version + 1, steps, false from approval_policies where object_type = 'award'")
+    refused = world.client.put("/api/v1/settings/award-policy", json=policy)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Someone else saved these settings. Reload and try again."
