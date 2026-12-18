@@ -65,6 +65,15 @@ def upgrade() -> None:
         END $$""")
     op.execute("""CREATE TRIGGER approved_is_final BEFORE UPDATE OR DELETE ON supplier_awards FOR EACH ROW
                   EXECUTE FUNCTION forbid_approved_award_change()""")
+    # The app may only add lines, so that is what has to be stopped once an award is approved.
+    op.execute("""
+        CREATE FUNCTION forbid_line_on_approved_award() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF (SELECT status FROM supplier_awards WHERE id = NEW.award_id) = 'approved' THEN RAISE EXCEPTION 'award_approved'; END IF;
+            RETURN NEW;
+        END $$""")
+    op.execute("""CREATE TRIGGER approved_is_final BEFORE INSERT ON supplier_award_lines FOR EACH ROW
+                  EXECUTE FUNCTION forbid_line_on_approved_award()""")
     op.execute("""ALTER TABLE rfq_supplier_invitations ADD COLUMN outcome text
                   CHECK (outcome IN ('selected', 'not_selected'))""")
     op.execute("GRANT SELECT (outcome) ON rfq_supplier_invitations TO docuflow_supplier")
@@ -74,5 +83,6 @@ def downgrade() -> None:
     op.execute("ALTER TABLE rfq_supplier_invitations DROP COLUMN outcome")
     op.execute("DROP TABLE supplier_award_lines, supplier_awards")
     op.execute("DROP FUNCTION forbid_approved_award_change()")
+    op.execute("DROP FUNCTION forbid_line_on_approved_award()")
     op.execute("DELETE FROM approval_instances WHERE object_type = 'award'")
     op.execute("DELETE FROM approval_policies WHERE object_type = 'award'")

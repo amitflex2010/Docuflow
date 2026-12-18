@@ -186,6 +186,11 @@ def test_approval_awards_the_rfq_and_tells_each_supplier_only_its_own_outcome(wo
     for statement in ("update supplier_awards set total = 0", "delete from supplier_award_lines", "update supplier_award_lines set amount = 0"):
         with pytest.raises(Exception):
             tenant_sql(world.tenant, statement)
+    added = ("insert into supplier_award_lines (tenant_id, award_id, rfq_line_no, supplier_id, version_id, quantity, unit_price, "
+             "discount_pct, tax_rate, amount) select tenant_id, award_id, 99, supplier_id, version_id, 1, 1, 0, 0, 1 "
+             "from supplier_award_lines limit 1")
+    with pytest.raises(Exception, match="award_approved"):
+        tenant_sql(world.tenant, added)  # nor can a line be slipped in
     world.team["as"]("buyer")
     assert world.client.post(f"/api/v1/rfqs/{world.rfq}/evaluation/reopen", json={"reason": "x"}).status_code == 409
 
