@@ -122,6 +122,12 @@ in the portal and accepts, rejects or asks for a change. Every sent version is k
 The supplier announces a dispatch, the warehouse records goods receipts against the order, and quality accepts or rejects them. Posted
 records are reversed, never edited. States, permissions, the override and the alerts: [docs/receiving.md](docs/receiving.md).
 
+## Matching invoices
+
+A confirmed invoice is matched against its order, receipts and inspections. Differences wait in a queue until the cause is fixed, the invoice is rejected
+or a manager accepts them with a reason: [docs/matching.md](docs/matching.md). If you ask for an AI explanation, the compared figures and line
+descriptions are sent to OpenAI with response storage off.
+
 ## Test
 
     docker compose run --rm test
@@ -153,7 +159,7 @@ rebuild with `docker compose build` (for web packages also run
 ## Not built yet
 
 Export, automation, MCP,
-billing and malware scanning of uploads. Invoice confirmation does not yet lead to matching or payment. Returns, debit notes and a stock ledger are not built; invoice matching against orders and receipts comes later (see the
+billing and malware scanning of uploads. A matched invoice does not yet lead to approval or payment. Returns, debit notes and a stock ledger are not built (see the
 Source-to-Pay plan). Only supplier sign-in is rate limited;
 internal sign-in and the rest of the API are not, so do not expose this to the internet.
 
