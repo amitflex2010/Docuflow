@@ -31,6 +31,14 @@ def _rows(context: TenantContext, evaluation_id: uuid.UUID) -> list[EvaluationEx
     return list(context.db.scalars(query.order_by(EvaluationExplanation.created_at.desc())))
 
 
+def _lost(row: EvaluationExplanation) -> bool:
+    """A message that never arrived, or a worker that died holding the row."""
+    now = datetime.now(timezone.utc)
+    if row.status == "queued":
+        return row.updated_at < now - RESEND_AFTER
+    return row.status == "processing" and row.locked_until is not None and row.locked_until < now
+
+
 def request(context: TenantContext, rfq_id: uuid.UUID) -> None:
     """Queue one, unless the same comparison has already been explained or is waiting."""
     rfqs.find(context, rfq_id, lock=True)  # two clicks at once make one paid call
@@ -49,7 +57,7 @@ def request(context: TenantContext, rfq_id: uuid.UUID) -> None:
         )
         context.db.add(found)
         rfqs._audit(context, "rfq.explanation_requested", rfqs.find(context, rfq_id))
-    elif not (found.status == "queued" and found.updated_at < datetime.now(timezone.utc) - RESEND_AFTER):
+    elif not _lost(found):
         context.db.commit()
         return
     row_id = found.id

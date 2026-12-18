@@ -159,3 +159,14 @@ def test_a_line_number_cannot_stand_in_for_a_figure():
     named = explain.Statement(text="S1 prices line 2 at 80.", cites=["S1.line2.unit_price"])
     kept, dropped = explain.verify([invented, named], fields)
     assert [s["text"] for s in kept] == [named.text] and dropped == 1
+
+
+def test_one_abandoned_by_a_dead_worker_can_be_asked_for_again(world, jobs):
+    evaluated(world)
+    assert world.client.post(url(world)).status_code == 202
+    tenant_sql(world.tenant, "update evaluation_explanations set status = 'processing', locked_until = now() + interval '5 minutes'")
+    assert world.client.post(url(world)).status_code == 202
+    assert len(jobs) == 1  # someone is still working on it
+    tenant_sql(world.tenant, "update evaluation_explanations set locked_until = now() - interval '1 second'")
+    assert world.client.post(url(world)).status_code == 202
+    assert len(jobs) == 2 and jobs[1] == jobs[0]

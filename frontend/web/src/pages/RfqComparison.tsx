@@ -384,9 +384,10 @@ function Explain({ rfqId, canAsk }: { rfqId: string; canAsk: boolean }) {
           )}
         </>
       )}
-      {canAsk && !working && (
+      {canAsk && (
+        // Asking again while one is being written costs nothing: the server only re-sends one that was lost.
         <button type="button" onClick={ask}>
-          Explain the trade-offs
+          {working ? "Ask again" : "Explain the trade-offs"}
         </button>
       )}
     </article>

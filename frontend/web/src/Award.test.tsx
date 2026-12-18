@@ -173,6 +173,19 @@ test("the explanation shows what each statement rests on and says when it is out
   expect(screen.getByText(/1 statement could not be checked/i)).toBeTruthy();
 });
 
+test("notes still being written can be asked for again", async () => {
+  const stuck = { status: "processing", error: null, dropped: 0, stale: false, created_at: "2026-12-18T00:00:00Z", statements: [] };
+  const calls = fakeApi(
+    rfqRoutes("evaluation", {
+      "GET /api/v1/rfqs/q1/evaluation/explanation": () => ({ status: 200, body: stuck }),
+      "POST /api/v1/rfqs/q1/evaluation/explanation": () => ({ status: 202, body: null }),
+    }),
+  );
+  const user = await openRfq();
+  await user.click(await screen.findByRole("button", { name: "Ask again" }));
+  await waitFor(() => expect(calls.some((c) => c.key === "POST /api/v1/rfqs/q1/evaluation/explanation")).toBe(true));
+});
+
 test("the approval inbox shows what an award is for and decides it", async () => {
   const item = { task_id: "k9", object_type: "award", object_id: "a1", rfq_id: "q1", number: "RFQ-1", title: "Steel for line 2", total_estimate: "5950.00", needed_by: null };
   let items = [item];
