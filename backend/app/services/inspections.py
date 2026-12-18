@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 
 from app.api.deps import TenantContext
 from app.models.tables import AuditLog, QcInspection, QcLine
-from app.services import approvals, receipts, rfqs
+from app.services import approvals, matching, receipts, rfqs
 from app.services.masters import Missing
 
 
@@ -56,6 +56,7 @@ def create(context: TenantContext, values: dict) -> dict:
     context.db.add(inspection)
     context.db.flush()
     context.db.add_all(QcLine(tenant_id=context.tenant_id, inspection_id=inspection.id, **line) for line in values["lines"])
+    matching.rematch(context, receipt.order_id)
     context.db.add(AuditLog(tenant_id=context.tenant_id, user_id=context.user_id, action="inspection.posted",
                             detail={"id": str(inspection.id), "receipt_id": str(receipt.id), "number": receipt.number}))
     context.db.commit()
@@ -70,6 +71,7 @@ def reverse(context: TenantContext, inspection_id: uuid.UUID, reason: str) -> di
         raise rfqs.WrongState
     now = context.db.scalar(select(func.now()))
     inspection.status, inspection.reversed_by, inspection.reversed_at, inspection.reversal_reason = "reversed", context.user_id, now, reason
+    matching.rematch(context, receipts._find(context, inspection.receipt_id).order_id)
     context.db.add(AuditLog(tenant_id=context.tenant_id, user_id=context.user_id, action="inspection.reversed",
                             detail={"id": str(inspection.id), "receipt_id": str(inspection.receipt_id), "reason": reason}))
     context.db.commit()

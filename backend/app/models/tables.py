@@ -88,6 +88,7 @@ class Document(Base):
     reviewed_by: Mapped[uuid.UUID | None]
     reviewed_at: Mapped[datetime | None]
     edit_version: Mapped[int] = mapped_column(server_default="1")
+    match_status: Mapped[str | None]
 
 
 class DocumentPage(Base):
@@ -195,6 +196,42 @@ class InvoiceItem(Base):
     discount: Mapped[Decimal | None] = mapped_column(Money)
     tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(7, 4))
     line_total: Mapped[Decimal | None] = mapped_column(Money)
+    order_line: Mapped[int | None]
+    is_freight: Mapped[bool] = mapped_column(server_default="false")
+
+
+class MatchResult(Base):
+    """What one matching compared and concluded. Added to, never edited."""
+
+    __tablename__ = "match_results"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    status: Mapped[str]
+    policy_version: Mapped[int]
+    input_hash: Mapped[str]
+    snapshot: Mapped[Any] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MatchException(Base):
+    __tablename__ = "match_exceptions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    key: Mapped[str]
+    type: Mapped[str]
+    line: Mapped[int]
+    message: Mapped[str]
+    acceptable: Mapped[bool]
+    team: Mapped[str]
+    fingerprint: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="open")
+    decided_by: Mapped[uuid.UUID | None]
+    decided_note: Mapped[str | None]
+    decided_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class EmailToken(Base):

@@ -122,6 +122,12 @@ def balances(context: TenantContext, order: PurchaseOrder) -> dict[int, dict]:
     return found
 
 
+def _rematch(context: TenantContext, order: PurchaseOrder) -> None:
+    from app.services import matching  # matching reads this module
+
+    matching.rematch(context, order.id)
+
+
 def refresh_receipt_status(context: TenantContext, order: PurchaseOrder) -> None:
     """Called with the order locked, whenever what was ordered or what was received changes."""
     context.db.flush()
@@ -631,6 +637,7 @@ def cancel(context: TenantContext, order_id: uuid.UUID, reason: str) -> tuple[di
         instance.status, instance.decided_at = "returned", now
     delivery = delivery_for(context, order) if order.sent_version else None
     order.status = "cancelled"
+    _rematch(context, order)
     _audit(context, "order.cancelled", order, reason=reason)
     context.db.commit()
     return view(context, order.id), delivery
@@ -643,6 +650,7 @@ def close(context: TenantContext, order_id: uuid.UUID, reason: str) -> dict:
     if order.status != "acknowledged" and not (order.receipt_status != "none" and order.status in REVISABLE):
         raise rfqs.WrongState
     order.status = "closed"
+    _rematch(context, order)
     _audit(context, "order.closed", order, reason=reason)
     context.db.commit()
     return view(context, order.id)

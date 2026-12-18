@@ -7,7 +7,7 @@ from sqlalchemy import delete, func, select
 
 from app.api.deps import TenantContext
 from app.models.tables import AuditLog, GoodsReceipt, GoodsReceiptLine, PurchaseOrder, QcInspection, Supplier
-from app.services import approvals, deliveries, rfqs
+from app.services import approvals, deliveries, matching, rfqs
 from app.services import purchase_orders as orders
 from app.services import settings as org_settings
 from app.services.masters import Missing
@@ -180,6 +180,7 @@ def post(context: TenantContext, receipt_id: uuid.UUID, override_reason: str | N
     now = context.db.scalar(select(func.now()))  # before the change: this query would otherwise write half of it
     receipt.status, receipt.posted_by, receipt.posted_at = "posted", context.user_id, now
     orders.refresh_receipt_status(context, order)
+    matching.rematch(context, order.id)
     _audit(context, "receipt.posted", receipt, **({"override_reason": override_reason} if over else {}))
     context.db.commit()
     return view(context, receipt.id)
@@ -195,6 +196,7 @@ def reverse(context: TenantContext, receipt_id: uuid.UUID, reason: str) -> dict:
     now = context.db.scalar(select(func.now()))
     receipt.status, receipt.reversed_by, receipt.reversed_at, receipt.reversal_reason = "reversed", context.user_id, now, reason
     orders.refresh_receipt_status(context, order)
+    matching.rematch(context, order.id)
     _audit(context, "receipt.reversed", receipt, reason=reason)
     context.db.commit()
     return view(context, receipt.id)

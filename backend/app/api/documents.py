@@ -82,6 +82,11 @@ def confirm(document_id: uuid.UUID, body: ConfirmIn, context: TenantContext = De
     return _review(context, document_id, lambda: invoice_review.confirm(context, document_id, body.edit_version, body.note))
 
 
+@router.post("/{document_id}/match", response_model=DocumentDetail)
+def match_again(document_id: uuid.UUID, context: TenantContext = Depends(can_review)):
+    return _review(context, document_id, lambda: invoice_review.match_again(context, document_id))
+
+
 @router.post("/{document_id}/reject", response_model=DocumentDetail)
 def reject(document_id: uuid.UUID, body: RejectIn, context: TenantContext = Depends(can_review)):
     return _review(context, document_id, lambda: invoice_review.reject(context, document_id, body.edit_version, body.reason))
