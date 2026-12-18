@@ -99,6 +99,7 @@ def _version_out(context: TenantContext, version: PurchaseOrderVersion) -> dict:
     data = {c.name: getattr(version, c.name) for c in PurchaseOrderVersion.__table__.columns}
     for key in ("freight", "net_total", "tax_total", "total"):
         data[key] = money(data[key])
+    data["approvals"] = _approvals(context, version.id)
     data["lines"] = [
         {**{c.name: getattr(line, c.name) for c in PurchaseOrderLine.__table__.columns}, "amount": money(line.amount)}
         for line in lines_of(context, version.id)
@@ -116,7 +117,7 @@ def view(context: TenantContext, order_id: uuid.UUID) -> dict:
     name = context.db.scalar(select(Supplier.name).where(Supplier.tenant_id == context.tenant_id, Supplier.id == order.supplier_id))
     shown = next(v for v in versions if v.version_no == order.current_version)
     return {**_item(order, shown, name), "differences": differences(context, order), "email_problem": _email_problem(context, order),
-            "responses": _responses(context, order), "versions": [_version_out(context, v) for v in versions]}
+            "responses": _responses(context, order), "closed_reason": _closed_reason(context, order), "versions": [_version_out(context, v) for v in versions]}
 
 
 def list_all(context: TenantContext, status: str | None, supplier_id: uuid.UUID | None, page: int) -> list[dict]:
@@ -446,7 +447,7 @@ def _send(context: TenantContext, storage: Storage, order_id: uuid.UUID, stored:
         current(context, order, order.sent_version).status = "superseded"
         context.db.flush()
     version.status, version.sent_at, version.pdf_storage_key = "sent", now, key
-    order.status, order.sent_version = "sent", version.version_no
+    order.status, order.sent_version, order.acknowledged_version = "sent", version.version_no, None
     delivery = delivery_for(context, order)
     _audit(context, "order.sent", order, version=version.version_no)
     context.db.commit()
@@ -469,3 +470,112 @@ def _responses(context: TenantContext, order: PurchaseOrder) -> list[dict]:
         .order_by(PoAcknowledgement.created_at.desc())
     )
     return [{**{c.name: getattr(a, c.name) for c in PoAcknowledgement.__table__.columns}, "answered_by": name} for a, name in rows]
+
+
+REVISABLE = ("sent", "acknowledged", "change_requested", "rejected_by_supplier")
+ENDED = ("cancelled", "closed")
+ANSWERED = {"accepted": "acknowledged", "rejected": "rejected_by_supplier", "change_requested": "change_requested"}
+
+
+def _approvals(context: TenantContext, version_id: uuid.UUID) -> list[dict]:
+    rows = context.db.scalars(
+        select(ApprovalTask).join(ApprovalInstance, ApprovalInstance.id == ApprovalTask.instance_id)
+        .where(ApprovalTask.tenant_id == context.tenant_id, ApprovalInstance.object_type == OBJECT,
+               ApprovalInstance.object_id == version_id)
+        .order_by(ApprovalTask.created_at)
+    )
+    return [{"status": t.status, "decided_by": t.decided_by, "decided_at": t.decided_at, "reason": t.reason} for t in rows]
+
+
+def _closed_reason(context: TenantContext, order: PurchaseOrder) -> str | None:
+    if order.status not in ENDED:
+        return None
+    return context.db.scalar(
+        select(AuditLog.detail["reason"].astext).where(
+            AuditLog.tenant_id == context.tenant_id, AuditLog.action == f"order.{order.status}",
+            AuditLog.detail["id"].astext == str(order.id)).limit(1)
+    )
+
+
+def _may(context: TenantContext, order: PurchaseOrder) -> None:
+    """Ending an order nobody outside has seen is purchasing work; ending a sent one is an approver's."""
+    if ("purchase_orders.approve" if order.sent_version else "purchase_orders.manage") not in context.permissions:
+        raise approvals.Forbidden
+
+
+def revise(context: TenantContext, order_id: uuid.UUID, reason: str) -> dict:
+    order = find(context, order_id, lock=True)
+    if order.status not in REVISABLE:
+        raise rfqs.WrongState
+    sent = current(context, order, order.sent_version)
+    number = 1 + context.db.scalar(select(func.max(PurchaseOrderVersion.version_no)).where(
+        PurchaseOrderVersion.tenant_id == context.tenant_id, PurchaseOrderVersion.order_id == order.id))
+    keys = ("delivery_address", "delivery_terms", "payment_terms", "expected_delivery", "notes", "freight",
+            "net_total", "tax_total", "total")
+    version = PurchaseOrderVersion(id=uuid.uuid4(), tenant_id=context.tenant_id, order_id=order.id, version_no=number,
+                                   change_reason=reason, **{k: getattr(sent, k) for k in keys})
+    context.db.add(version)
+    context.db.flush()
+    kept = [c.name for c in PurchaseOrderLine.__table__.columns if c.name not in ("id", "version_id")]
+    context.db.add_all(PurchaseOrderLine(version_id=version.id, **{k: getattr(line, k) for k in kept})
+                       for line in lines_of(context, sent.id))
+    order.status, order.current_version = "revision_pending", number
+    _audit(context, "order.revision_started", order, version=number, reason=reason)
+    context.db.commit()
+    return view(context, order.id)
+
+
+def discard_revision(context: TenantContext, order_id: uuid.UUID) -> dict:
+    """Drop a revision that has not been sent. The order stands where the supplier's answer left it."""
+    order = find(context, order_id, lock=True)
+    if not order.sent_version or order.current_version == order.sent_version or order.status not in ("revision_pending", "approved"):
+        raise rfqs.WrongState
+    current(context, order).status = "discarded"
+    answered = context.db.scalar(select(PoAcknowledgement.decision).where(
+        PoAcknowledgement.tenant_id == context.tenant_id, PoAcknowledgement.order_id == order.id,
+        PoAcknowledgement.version_no == order.sent_version))
+    _audit(context, "order.revision_discarded", order, version=order.current_version)
+    order.status, order.current_version = ANSWERED.get(answered, "sent"), order.sent_version
+    context.db.commit()
+    return view(context, order.id)
+
+
+def _waiting(context: TenantContext, order_id: uuid.UUID):
+    """The order's pending approval tasks, locked. Deciding locks the task before the order, so this is taken first."""
+    return context.db.execute(
+        select(ApprovalTask, ApprovalInstance)
+        .join(ApprovalInstance, ApprovalInstance.id == ApprovalTask.instance_id)
+        .join(PurchaseOrderVersion, PurchaseOrderVersion.id == ApprovalInstance.object_id)
+        .where(ApprovalTask.tenant_id == context.tenant_id, ApprovalTask.status == "pending",
+               ApprovalInstance.object_type == OBJECT, PurchaseOrderVersion.order_id == order_id)
+        .with_for_update(of=ApprovalTask)
+    ).all()
+
+
+def cancel(context: TenantContext, order_id: uuid.UUID, reason: str) -> tuple[dict, dict | None]:
+    """Returns the order and, when the supplier had it, the notice to send."""
+    _waiting(context, order_id)
+    order = find(context, order_id, lock=True)
+    _may(context, order)
+    if order.status in ENDED:
+        raise rfqs.WrongState
+    now = context.db.scalar(select(func.now()))
+    for task, instance in _waiting(context, order_id):
+        task.status, task.decided_by, task.decided_at, task.reason = "returned", context.user_id, now, "The order was cancelled."
+        instance.status, instance.decided_at = "returned", now
+    delivery = delivery_for(context, order) if order.sent_version else None
+    order.status = "cancelled"
+    _audit(context, "order.cancelled", order, reason=reason)
+    context.db.commit()
+    return view(context, order.id), delivery
+
+
+def close(context: TenantContext, order_id: uuid.UUID, reason: str) -> dict:
+    order = find(context, order_id, lock=True)
+    _may(context, order)
+    if order.status != "acknowledged":
+        raise rfqs.WrongState
+    order.status = "closed"
+    _audit(context, "order.closed", order, reason=reason)
+    context.db.commit()
+    return view(context, order.id)

@@ -20,6 +20,13 @@ def order_text(buyer: str, number: str, link: str) -> tuple[str, str]:
     )
 
 
+def cancel_text(buyer: str, number: str, link: str) -> tuple[str, str]:
+    return (
+        f"{buyer} cancelled purchase order {number}",
+        f"{buyer} has cancelled purchase order {number}. Do not act on it.\n\n{link}",
+    )
+
+
 def _send_one(tenant_id: uuid.UUID, delivery: dict, compose) -> None:
     """Make the link, send, and record what happened. The link is committed before it is sent."""
     with SessionLocal() as db:

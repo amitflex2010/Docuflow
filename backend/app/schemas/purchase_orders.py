@@ -49,7 +49,15 @@ class LineOut(BaseModel):
     amount: Decimal
 
 
+class VersionApproval(BaseModel):
+    status: str
+    decided_by: uuid.UUID | None
+    decided_at: datetime | None
+    reason: str | None
+
+
 class VersionOut(BaseModel):
+    approvals: list[VersionApproval]
     version_no: int
     status: str
     delivery_address: str
@@ -93,6 +101,7 @@ class ResponseOut(BaseModel):
 
 class OrderOut(OrderItem):
     responses: list[ResponseOut]
+    closed_reason: str | None
     differences: list[str]
     email_problem: bool
     versions: list[VersionOut]
@@ -100,3 +109,7 @@ class OrderOut(OrderItem):
 
 class OrderPolicy(BaseModel):
     approve_every_order: bool
+
+
+class ReasonIn(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]

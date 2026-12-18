@@ -58,3 +58,34 @@ def send(order_id: uuid.UUID, background: BackgroundTasks, context: TenantContex
 def pdf(order_id: uuid.UUID, version: int | None = None, context: TenantContext = Depends(can_read),
         storage: Storage = Depends(get_storage)):
     return {"url": guarded(lambda: orders.pdf_url(context, storage, order_id, version))}
+
+
+def permitted(call):
+    try:
+        return guarded(call)
+    except approvals.Forbidden:
+        raise HTTPException(403, "Ending an order that was sent needs someone who can approve orders.")
+
+
+@router.post("/{order_id}/revisions", response_model=s.OrderOut)
+def revise(order_id: uuid.UUID, body: s.ReasonIn, context: TenantContext = Depends(can_manage)):
+    return guarded(lambda: orders.revise(context, order_id, body.reason))
+
+
+@router.delete("/{order_id}/revisions", response_model=s.OrderOut)
+def discard_revision(order_id: uuid.UUID, context: TenantContext = Depends(can_manage)):
+    return guarded(lambda: orders.discard_revision(context, order_id))
+
+
+# Cancel and close check the permission inside: it depends on whether the order was ever sent.
+@router.post("/{order_id}/cancel", response_model=s.OrderOut)
+def cancel(order_id: uuid.UUID, body: s.ReasonIn, background: BackgroundTasks, context: TenantContext = Depends(can_read)):
+    view, delivery = permitted(lambda: orders.cancel(context, order_id, body.reason))
+    if delivery:
+        background.add_task(po_mail.send, context.tenant_id, delivery, po_mail.cancel_text)
+    return view
+
+
+@router.post("/{order_id}/close", response_model=s.OrderOut)
+def close(order_id: uuid.UUID, body: s.ReasonIn, context: TenantContext = Depends(can_read)):
+    return permitted(lambda: orders.close(context, order_id, body.reason))
