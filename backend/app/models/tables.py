@@ -664,6 +664,7 @@ class PurchaseOrder(Base):
     sent_version: Mapped[int | None]
     acknowledged_version: Mapped[int | None]
     reminded_at: Mapped[datetime | None]
+    receipt_status: Mapped[str] = mapped_column(server_default="none")
     created_by: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -739,6 +740,37 @@ class DeliveryNoticeLine(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     tenant_id: Mapped[uuid.UUID]
     notice_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    description: Mapped[str]
+    unit_code: Mapped[str | None]
+    quantity: Mapped[Decimal]
+
+
+class GoodsReceipt(Base):
+    __tablename__ = "goods_receipts"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    number: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="draft")
+    received_on: Mapped[date]
+    challan_number: Mapped[str | None]
+    notes: Mapped[str | None]
+    override_reason: Mapped[str | None]
+    created_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    posted_by: Mapped[uuid.UUID | None]
+    posted_at: Mapped[datetime | None]
+    reversed_by: Mapped[uuid.UUID | None]
+    reversed_at: Mapped[datetime | None]
+    reversal_reason: Mapped[str | None]
+
+
+class GoodsReceiptLine(Base):
+    __tablename__ = "goods_receipt_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    receipt_id: Mapped[uuid.UUID]
     rfq_line_no: Mapped[int]
     description: Mapped[str]
     unit_code: Mapped[str | None]

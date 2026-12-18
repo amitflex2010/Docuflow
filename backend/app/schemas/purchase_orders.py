@@ -75,7 +75,21 @@ class VersionOut(BaseModel):
     lines: list[LineOut]
 
 
+class Balance(BaseModel):
+    rfq_line_no: int
+    description: str
+    specification: str | None
+    unit_code: str | None
+    ordered: Decimal
+    received: Decimal
+    balance: Decimal
+    accepted: Decimal
+    rejected: Decimal
+    undecided: Decimal
+
+
 class OrderItem(BaseModel):
+    receipt_status: str
     id: uuid.UUID
     number: str
     status: str
@@ -100,6 +114,7 @@ class ResponseOut(BaseModel):
 
 
 class OrderOut(OrderItem):
+    balances: list[Balance]
     responses: list[ResponseOut]
     closed_reason: str | None
     differences: list[str]

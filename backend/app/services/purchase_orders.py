@@ -15,6 +15,8 @@ from app.models.tables import (
     ApprovalPolicy,
     ApprovalTask,
     AuditLog,
+    GoodsReceipt,
+    GoodsReceiptLine,
     PoAcknowledgement,
     PurchaseOrder,
     PurchaseOrderLine,
@@ -80,6 +82,36 @@ def lines_of(context: TenantContext, version_id: uuid.UUID) -> list[PurchaseOrde
     ))
 
 
+def balances(context: TenantContext, order: PurchaseOrder) -> dict[int, dict]:
+    """Per RFQ line of the sent version: ordered, and what the posted receipts add up to. Summed, never stored."""
+    sent = current(context, order, order.sent_version)
+    received = dict(context.db.execute(
+        select(GoodsReceiptLine.rfq_line_no, func.sum(GoodsReceiptLine.quantity))
+        .join(GoodsReceipt, (GoodsReceipt.tenant_id == GoodsReceiptLine.tenant_id) & (GoodsReceipt.id == GoodsReceiptLine.receipt_id))
+        .where(GoodsReceipt.tenant_id == context.tenant_id, GoodsReceipt.order_id == order.id, GoodsReceipt.status == "posted")
+        .group_by(GoodsReceiptLine.rfq_line_no)
+    ).all())
+    found = {}
+    for line in lines_of(context, sent.id):
+        got = received.get(line.rfq_line_no, Decimal(0))
+        found[line.rfq_line_no] = {
+            "rfq_line_no": line.rfq_line_no, "description": line.description, "specification": line.specification,
+            "unit_code": line.unit_code, "ordered": line.quantity, "received": got, "balance": max(line.quantity - got, Decimal(0)),
+            "accepted": Decimal(0), "rejected": Decimal(0), "undecided": got,
+        }
+    return found
+
+
+def refresh_receipt_status(context: TenantContext, order: PurchaseOrder) -> None:
+    """Called with the order locked, whenever what was ordered or what was received changes."""
+    context.db.flush()
+    lines = balances(context, order).values()
+    if not any(line["received"] for line in lines):
+        order.receipt_status = "none"
+    else:
+        order.receipt_status = "full" if all(line["received"] >= line["ordered"] for line in lines) else "partial"
+
+
 def _recalculate(version: PurchaseOrderVersion, lines: list[PurchaseOrderLine]) -> None:
     """The same rounding as a submitted quote: each line and its tax to 2 decimals before they are added."""
     for line in lines:
@@ -116,7 +148,8 @@ def view(context: TenantContext, order_id: uuid.UUID) -> dict:
     ).all()
     name = context.db.scalar(select(Supplier.name).where(Supplier.tenant_id == context.tenant_id, Supplier.id == order.supplier_id))
     shown = next(v for v in versions if v.version_no == order.current_version)
-    return {**_item(order, shown, name), "differences": differences(context, order), "email_problem": _email_problem(context, order),
+    received = list(balances(context, order).values()) if order.sent_version else []
+    return {**_item(order, shown, name), "balances": received, "differences": differences(context, order), "email_problem": _email_problem(context, order),
             "responses": _responses(context, order), "closed_reason": _closed_reason(context, order), "versions": [_version_out(context, v) for v in versions]}
 
 
@@ -452,6 +485,7 @@ def _send(context: TenantContext, storage: Storage, order_id: uuid.UUID, stored:
     version.status, version.sent_at, version.pdf_storage_key = "sent", now, key
     order.status, order.sent_version, order.acknowledged_version = "sent", version.version_no, None
     order.reminded_at = None
+    refresh_receipt_status(context, order)
     delivery = delivery_for(context, order)
     _audit(context, "order.sent", order, version=version.version_no)
     context.db.commit()
