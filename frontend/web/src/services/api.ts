@@ -505,6 +505,7 @@ export const awardSettings = {
 };
 
 export type OrderLine = {
+  rfq_line_no: number;
   line_no: number;
   description: string;
   specification: string | null;
