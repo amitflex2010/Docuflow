@@ -72,6 +72,7 @@ test("the warehouse lands on receiving, with no orders tab and no prices", async
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "PO-2627-0001" }));
   expect(await screen.findByText(/DC-77/)).toBeTruthy();
+  expect(screen.getByText(/100 of Steel rod by/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Orders" })).toBeNull();
   expect(screen.queryByText(/INR|Rate|GST/)).toBeNull();
 });
@@ -123,6 +124,16 @@ test("quality records what it accepts and rejects, with a reason", async () => {
   });
 });
 
+test("an inspection names the item, not a line number", async () => {
+  const past = { id: "i1", status: "posted", notes: null, inspected_at: "2026-12-18T05:00:00Z", reversal_reason: null,
+    lines: [{ rfq_line_no: 1, inspected: "25.0000", accepted: "20.0000", rejected: "5.0000", pending: "0", rejection_reason: "Rust" }] };
+  await openReceipt("posted", QUALITY, "qc_executive", {
+    "GET /api/v1/inspections?receipt_id=g1": ok([past]),
+    "GET /api/v1/inspections/i1/attachments": ok([]),
+  });
+  expect(await screen.findByText(/Steel rod: inspected 25, accepted 20, rejected 5/)).toBeTruthy();
+});
+
 test("a reversed receipt stays in the history and offers nothing to do", async () => {
   await openReceipt("reversed", [...WAREHOUSE, ...QUALITY], "owner", {}, { reversal_reason: "Wrong pallet" });
   expect(await screen.findByText(/Wrong pallet/)).toBeTruthy();
@@ -142,7 +153,7 @@ test("the buyer sees what arrived and saves a delivery schedule", async () => {
     "GET /api/v1/auth/me": me(["purchase_orders.read", "purchase_orders.manage", "purchase_orders.approve"], "purchase_manager"),
     "GET /api/v1/purchase-orders": ok([order]),
     "GET /api/v1/purchase-orders/p1": ok(order),
-    "GET /api/v1/purchase-orders/p1/schedule": ok([]),
+    "GET /api/v1/purchase-orders/p1/schedule": ok([{ rfq_line_no: 1, due_date: "2027-01-02", quantity: "50.0000" }]),
     "GET /api/v1/purchase-orders/p1/notices": ok(open.notices),
     "PUT /api/v1/purchase-orders/p1/schedule": ok([{ rfq_line_no: 1, due_date: "2027-01-10", quantity: "60" }]),
   });
@@ -155,11 +166,12 @@ test("the buyer sees what arrived and saves a delivery schedule", async () => {
   expect(await screen.findByText(/DC-77/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancel order" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Add a date" }));
-  await user.type(screen.getByLabelText("Due date 1"), "2027-01-10");
-  await user.type(screen.getByLabelText("Due quantity 1"), "60");
+  expect((screen.getByLabelText("Due quantity 1") as HTMLInputElement).value).toBe("50");
+  await user.type(screen.getByLabelText("Due date 2"), "2027-01-10");
+  await user.type(screen.getByLabelText("Due quantity 2"), "60");
   await user.click(screen.getByRole("button", { name: "Save schedule" }));
   expect(calls.find((c) => c.key === "PUT /api/v1/purchase-orders/p1/schedule")!.body)
-    .toEqual({ rows: [{ rfq_line_no: 1, due_date: "2027-01-10", quantity: "60" }] });
+    .toEqual({ rows: [{ rfq_line_no: 1, due_date: "2027-01-02", quantity: "50" }, { rfq_line_no: 1, due_date: "2027-01-10", quantity: "60" }] });
 });
 
 test("a supplier announces a dispatch", async () => {

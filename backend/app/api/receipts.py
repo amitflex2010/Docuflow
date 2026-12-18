@@ -62,7 +62,7 @@ def post(receipt_id: uuid.UUID, body: s.PostIn, context: TenantContext = Depends
     try:
         return guarded(lambda: receipts.post(context, receipt_id, body.override_reason))
     except approvals.Forbidden:
-        raise HTTPException(403, "Receiving this needs someone else who is allowed to, such as a purchase manager for more than was ordered.")
+        raise HTTPException(403, "You cannot post this receipt. More than was ordered needs a purchase manager or admin who did not enter it; anything else is posted by the warehouse.")
 
 
 def uploaded(response: Response, uploads: list[UploadFile], call) -> dict:

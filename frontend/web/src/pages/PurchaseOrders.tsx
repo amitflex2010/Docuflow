@@ -446,6 +446,8 @@ function DraftForm({ version, busy, onDirty, onSave }: { version: OrderVersion; 
   );
 }
 
+const tidy = (rows: ScheduleRow[]) => rows.map((r) => ({ ...r, quantity: plain(r.quantity) })); // 50.0000 reads as 50
+
 /** What has arrived, what the supplier says is coming, and when the buyer expects it. */
 function Delivery({ order, canSchedule }: { order: OrderDetail; canSchedule: boolean }) {
   const sent = order.versions.find((v) => v.version_no === order.sent_version)!;
@@ -454,7 +456,7 @@ function Delivery({ order, canSchedule }: { order: OrderDetail; canSchedule: boo
   const [message, setMessage] = useState("");
   useEffect(() => {
     const failed = (problem: unknown) => setMessage((problem as Error).message);
-    orderApi.schedule(order.id).then(setRows, failed);
+    orderApi.schedule(order.id).then((found) => setRows(tidy(found)), failed);
     orderApi.notices(order.id).then(setNotices, failed);
   }, [order.id]);
 
@@ -463,7 +465,7 @@ function Delivery({ order, canSchedule }: { order: OrderDetail; canSchedule: boo
   async function save(event: FormEvent) {
     event.preventDefault();
     try {
-      setRows(await orderApi.saveSchedule(order.id, rows));
+      setRows(tidy(await orderApi.saveSchedule(order.id, rows)));
       setMessage("Schedule saved.");
     } catch (problem) {
       setMessage((problem as Error).message);

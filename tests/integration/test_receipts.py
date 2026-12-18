@@ -83,7 +83,9 @@ def test_over_receipt_needs_another_persons_override(world):
     view, line, _ = warehouse(world)
     over = float(line["quantity"]) + 5
     made = draft(world, view, over).json()
-    assert post(world, made).status_code == 403  # the warehouse cannot override
+    refused = post(world, made)
+    assert refused.status_code == 403  # the warehouse cannot override
+    assert "purchase manager or admin who did not enter it" in refused.json()["detail"]
     assert post(world, made, who="buyer").status_code == 422  # a manager must say why
     done = post(world, made, who="buyer", reason="Supplier packed extra; we keep it.")
     assert done.status_code == 200, done.text

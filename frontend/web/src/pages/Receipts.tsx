@@ -8,6 +8,9 @@ export const RECEIVED: Record<string, string> = { none: "", partial: "Partly rec
 const day = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString();
 const plain = (value: string) => String(Number(value));
 
+const itemName = (lines: { rfq_line_no: number; description: string }[], number: number) =>
+  lines.find((l) => l.rfq_line_no === number)?.description ?? `Line ${number}`;
+
 type Open = { order: ReceivableOrder } | { receipt: string; problem?: string } | null;
 
 export default function Receipts({ permissions }: { permissions: string[] }) {
@@ -150,7 +153,7 @@ function Receive({ order, permissions, onBack, onSaved }: {
       {error && <p role="alert">{error}</p>}
       <Balances lines={order.lines} />
       {order.schedule.length > 0 && (
-        <p>Expected: {order.schedule.map((s) => `${plain(s.quantity)} of line ${s.rfq_line_no} by ${day(s.due_date)}`).join("; ")}</p>
+        <p>Expected: {order.schedule.map((s) => `${plain(s.quantity)} of ${itemName(order.lines, s.rfq_line_no)} by ${day(s.due_date)}`).join("; ")}</p>
       )}
       {order.notices.map((n) => (
         <p key={n.id}>
@@ -366,7 +369,7 @@ function Detail({ id, problem, permissions, onBack }: { id: string; problem?: st
           )}
           {inspections.length > 0 && <h3>Inspections</h3>}
           {inspections.map((i) => (
-            <InspectionView key={i.id} inspection={i} canInspect={inspect} busy={busy} onReverse={(why) => act(() => receiptApi.reverseInspection(i.id, why))} />
+            <InspectionView key={i.id} inspection={i} lines={receipt.lines} canInspect={inspect} busy={busy} onReverse={(why) => act(() => receiptApi.reverseInspection(i.id, why))} />
           ))}
           {inspect && receipt.status === "posted" && receipt.lines.some((l) => Number(l.undecided) > 0) && (
             <Inspect key={inspections.length} receipt={receipt} busy={busy} onSave={(body) => act(() => receiptApi.inspect(body))} />
@@ -377,8 +380,8 @@ function Detail({ id, problem, permissions, onBack }: { id: string; problem?: st
   );
 }
 
-function InspectionView({ inspection, canInspect, busy, onReverse }: {
-  inspection: Inspection; canInspect: boolean; busy: boolean; onReverse: (reason: string) => void;
+function InspectionView({ inspection, lines, canInspect, busy, onReverse }: {
+  inspection: Inspection; lines: Receipt["lines"]; canInspect: boolean; busy: boolean; onReverse: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
   const posted = inspection.status === "posted";
@@ -391,7 +394,7 @@ function InspectionView({ inspection, canInspect, busy, onReverse }: {
       <ul>
         {inspection.lines.map((l) => (
           <li key={l.rfq_line_no}>
-            Line {l.rfq_line_no}: inspected {plain(l.inspected)}, accepted {plain(l.accepted)}, rejected {plain(l.rejected)}, held{" "}
+            {itemName(lines, l.rfq_line_no)}: inspected {plain(l.inspected)}, accepted {plain(l.accepted)}, rejected {plain(l.rejected)}, held{" "}
             {plain(l.pending)}
             {l.rejection_reason ? ` · ${l.rejection_reason}` : ""}
           </li>
