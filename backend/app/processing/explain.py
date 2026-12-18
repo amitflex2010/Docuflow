@@ -81,6 +81,8 @@ def payload(comparison: dict) -> tuple[dict, dict]:
 
 NUMBER = re.compile(r"\d+(?:,\d+)*(?:\.\d+)?")
 ALIAS = re.compile(r"\bS\d+\b")
+# A number that names an RFQ line, written as such, is not a figure.
+LINE_NAME = re.compile(r"\blines?\s+(\d+)", re.IGNORECASE)
 
 
 def _numbers(value: str) -> set[Decimal]:
@@ -89,16 +91,17 @@ def _numbers(value: str) -> set[Decimal]:
 
 def verify(statements: list[Statement], fields: dict) -> tuple[list[dict], int]:
     """(statements that hold up, how many were dropped)."""
-    line_numbers = {Decimal(m.group(1)) for key in fields if (m := re.search(r"(?:^|\.)line(\d+)\.", key))}
+    line_numbers = {m.group(1) for key in fields if (m := re.search(r"(?:^|\.)line(\d+)\.", key))}
     kept = []
     for statement in statements:
         cites = list(dict.fromkeys(statement.cites))
         if not cites or any(key not in fields for key in cites):
             continue
-        allowed = set(line_numbers)
+        allowed = set()
         for key in cites:
             allowed |= _numbers(fields[key] or "")
-        if _numbers(ALIAS.sub("", statement.text)) <= allowed:
+        said = LINE_NAME.sub(lambda m: "" if m.group(1) in line_numbers else m.group(0), ALIAS.sub("", statement.text))
+        if _numbers(said) <= allowed:
             kept.append({"text": statement.text, "cites": cites})
     return kept, len(statements) - len(kept)
 

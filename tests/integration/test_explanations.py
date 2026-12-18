@@ -150,3 +150,12 @@ def test_who_may_ask_and_read(world, jobs, register, login):
     assert world.client.get(url(world)).status_code == 404
     assert world.client.post(url(world)).status_code == 404
     assert tenant_sql(world.tenant, "select count(*) from evaluation_explanations")[0][0] == 1
+
+
+def test_a_line_number_cannot_stand_in_for_a_figure():
+    fields = {"S1.delivery_days": "7", "S2.delivery_days": "4", "S1.line2.unit_price": "80"}
+    cites = ["S1.delivery_days", "S2.delivery_days"]
+    invented = explain.Statement(text="S2 delivers 2 days sooner than S1.", cites=cites)
+    named = explain.Statement(text="S1 prices line 2 at 80.", cites=["S1.line2.unit_price"])
+    kept, dropped = explain.verify([invented, named], fields)
+    assert [s["text"] for s in kept] == [named.text] and dropped == 1
