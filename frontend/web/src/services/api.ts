@@ -467,6 +467,11 @@ export const portalApi = {
   order: (id: string) => request<PortalOrder>("GET", `/portal/orders/${id}`),
   orderPdf: (id: string, version: number) => request<{ url: string }>("GET", `/portal/orders/${id}/pdf?version=${version}`),
   notify: (id: string, body: NoticeInput) => request<PortalOrder>("POST", `/portal/orders/${id}/notices`, body),
+  sendInvoice: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<PortalOrder>("POST", `/portal/orders/${id}/invoices`, form);
+  },
   answerOrder: (id: string, body: { version_no: number; decision: string; note: string | null }) =>
     request<PortalOrder>("POST", `/portal/orders/${id}/acknowledge`, body),
   clarifications: (id: string) => request<PortalClarification[]>("GET", `/portal/rfqs/${id}/clarifications`),
@@ -597,7 +602,13 @@ export type OrderDraft = {
   lines: { line_no: number; quantity: string; unit_price: string; discount_pct: string; tax_rate: string }[];
 };
 export type PortalOrderItem = { id: string; number: string; status: string; sent_version: number; total: string; buyer_name: string };
+export type PortalInvoice = {
+  id: string; filename: string; submitted_at: string; state: "received" | "under_review" | "accepted" | "rejected";
+  invoice_number: string | null; total: string | null; reason: string | null;
+};
 export type PortalOrder = PortalOrderItem & {
+  invoices: PortalInvoice[];
+  can_invoice: boolean;
   versions: Omit<OrderVersion, "approvals" | "edit_version">[];
   notices: Notice[];
   receipts: { rfq_line_no: number; description: string; unit_code: string | null; received: string; rejected: string }[];
