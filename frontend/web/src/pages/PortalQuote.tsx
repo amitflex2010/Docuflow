@@ -294,7 +294,7 @@ function Draft({
                 {l.specification && (
                   <label>
                     <small>Asked: {l.specification}</small>
-                    <input aria-label={`Your specification, line ${l.line_no}`} value={lines[i].spec_response} maxLength={500} onChange={(e) => setLine(i, { spec_response: e.target.value })} />
+                    <input aria-label={`Your specification, line ${l.line_no}`} value={lines[i].spec_response} maxLength={500} placeholder="Your answer" onChange={(e) => setLine(i, { spec_response: e.target.value })} />
                   </label>
                 )}
               </td>

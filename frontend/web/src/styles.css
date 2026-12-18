@@ -30,3 +30,4 @@ label.check { display: flex; gap: 0.5rem; align-items: center; }
 .matrix th, .matrix td { vertical-align: top; min-width: 9rem; }
 .matrix small { display: block; font-weight: 400; color: #5b6673; }
 .matrix td input { width: 5rem; }
+.cites { display: block; color: #5b6673; }

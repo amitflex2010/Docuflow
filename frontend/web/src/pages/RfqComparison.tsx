@@ -370,7 +370,7 @@ function Explain({ rfqId, canAsk }: { rfqId: string; canAsk: boolean }) {
             {found.statements.map((s, index) => (
               <li key={index}>
                 <span>{s.text}</span>
-                <small>{s.cites.map((c) => `${c.field} = ${c.value ?? "not given"}`).join("; ")}</small>
+                <small className="cites">{s.cites.map((c) => `${c.field} = ${c.value ?? "not given"}`).join("; ")}</small>
               </li>
             ))}
           </ul>
