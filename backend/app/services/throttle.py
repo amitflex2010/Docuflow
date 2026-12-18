@@ -36,6 +36,19 @@ def record_failure(scope: str, who: str) -> None:
         log.warning("throttle unavailable; failure not counted")
 
 
+def take(scope: str, who: str, limit: int, window: int) -> bool:
+    """Count one use of something that costs money; False once `limit` uses fall inside the window."""
+    try:
+        client, key = _client(), _key(scope, who)
+        used = client.incr(key)
+        if used == 1:
+            client.expire(key, window)
+        return used <= limit
+    except Exception:
+        log.warning("throttle unavailable; not limiting")
+        return True
+
+
 def clear(scope: str, who: str) -> None:
     try:
         _client().delete(_key(scope, who))

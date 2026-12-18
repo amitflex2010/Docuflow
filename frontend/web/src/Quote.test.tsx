@@ -266,6 +266,47 @@ test("declining asks first, because it cannot be undone", async () => {
   await waitFor(() => expect(declined()).toBe(true));
 });
 
+test("a supplier answers the specification of a line and it is saved", async () => {
+  const specified = portalRfq({ lines: [{ line_no: 1, description: "Steel rod", quantity: "100.0000", unit_code: "KG", specification: "Grade Fe500" }] });
+  const calls = fakeApi(
+    portalRoutes({
+      "GET /api/v1/portal/rfqs/q1": () => ({ status: 200, body: specified }),
+      "GET /api/v1/portal/rfqs/q1/quote": () => ({ status: 200, body: view({ versions: [version({ lines: [line({ spec_response: "Fe500D" })] })] }) }),
+      "PUT /api/v1/portal/rfqs/q1/quote": () => ({ status: 200, body: view({ versions: [version({ lines: [line()] })] }) }),
+    }),
+  );
+  const user = await openRfq();
+  const input = await screen.findByLabelText("Your specification, line 1");
+  expect(input).toHaveProperty("value", "Fe500D");
+  expect(screen.getByText(/Grade Fe500/)).toBeTruthy();
+  fireEvent.change(input, { target: { value: "Fe550" } });
+  await user.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(calls.some((c) => c.key === "PUT /api/v1/portal/rfqs/q1/quote")).toBe(true));
+  expect((calls.find((c) => c.key === "PUT /api/v1/portal/rfqs/q1/quote")!.body as any).lines[0].spec_response).toBe("Fe550");
+});
+
+test("after submitting, declining is no longer offered", async () => {
+  let status = "viewed";
+  let current = view({ versions: [version({ lines: [line()] })] });
+  fakeApi(
+    portalRoutes({
+      "GET /api/v1/portal/rfqs/q1": () => ({ status: 200, body: portalRfq({ invitation_status: status }) }),
+      "GET /api/v1/portal/rfqs/q1/quote": () => ({ status: 200, body: current }),
+      "PUT /api/v1/portal/rfqs/q1/quote": () => ({ status: 200, body: current }),
+      "POST /api/v1/portal/rfqs/q1/quote/submit": () => {
+        status = "responded";
+        current = view({ can_edit: false, versions: [submitted()] });
+        return { status: 200, body: current };
+      },
+    }),
+  );
+  const user = await openRfq();
+  expect(await screen.findByRole("button", { name: "Decline to quote" })).toBeTruthy();
+  await user.click(await screen.findByRole("button", { name: "Submit quote" }));
+  await user.click(screen.getByRole("button", { name: "Yes, submit" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Decline to quote" })).toBeNull());
+});
+
 test("a supplier asks a question and sees it listed", async () => {
   let rows: unknown[] = [];
   const calls = fakeApi(

@@ -12,6 +12,7 @@ from app.services import quotes
 from app.services.masters import Missing
 from app.services.portal import PortalContext
 
+READ_LIMIT = "Too many files were read today. Enter your quote by hand."
 APPLIABLE = ("extracted", "needs_review")
 HEADER_FIELDS = ("valid_until", "delivery_days", "warranty_months", "payment_terms", "freight")
 COLUMNS = (
@@ -22,8 +23,10 @@ COLUMNS = (
 
 def _out(row, filename: str) -> dict:
     issues = list(row.issues or [])
+    # "unsupported" is also how a file over the day's limit is recorded: the supplier role may write no other outcome.
     if row.status == "unsupported" and not issues:
-        issues = [{"code": "unsupported_file", "message": UNSUPPORTED}]
+        excel = filename.lower().endswith(".xlsx")
+        issues = [{"code": "unsupported_file", "message": UNSUPPORTED} if excel else {"code": "read_limit", "message": READ_LIMIT}]
     return {
         "id": row.id, "attachment_id": row.attachment_id, "filename": filename, "status": row.status,
         "normalized": row.normalized, "issues": issues, "error": row.error,

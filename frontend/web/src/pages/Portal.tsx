@@ -180,7 +180,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
               </ul>
             </>
           )}
-          <PortalQuote rfq={rfq} />
+          <PortalQuote rfq={rfq} onChanged={reload} />
           <PortalClarifications rfq={rfq} />
           {rfq.accepting && ["invited", "viewed"].includes(rfq.invitation_status) && (
             <div>

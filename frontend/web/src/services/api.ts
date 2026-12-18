@@ -307,7 +307,7 @@ export type QuoteInput = {
   payment_terms: string | null;
   freight: string;
   notes: string | null;
-  lines: Omit<QuoteLine, "description" | "spec_response">[];
+  lines: Omit<QuoteLine, "description">[];
   edit_version: number | null;
 };
 export type Issue = { code: string; message: string };
