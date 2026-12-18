@@ -15,6 +15,7 @@ from app.models.tables import (
     ApprovalPolicy,
     ApprovalTask,
     AuditLog,
+    PoAcknowledgement,
     PurchaseOrder,
     PurchaseOrderLine,
     PurchaseOrderVersion,
@@ -25,6 +26,7 @@ from app.models.tables import (
     SupplierAwardLine,
     SupplierQuoteLine,
     SupplierQuoteVersion,
+    SupplierUser,
     Tenant,
     TenantUser,
 )
@@ -113,7 +115,8 @@ def view(context: TenantContext, order_id: uuid.UUID) -> dict:
     ).all()
     name = context.db.scalar(select(Supplier.name).where(Supplier.tenant_id == context.tenant_id, Supplier.id == order.supplier_id))
     shown = next(v for v in versions if v.version_no == order.current_version)
-    return {**_item(order, shown, name), "differences": differences(context, order), "email_problem": _email_problem(context, order), "versions": [_version_out(context, v) for v in versions]}
+    return {**_item(order, shown, name), "differences": differences(context, order), "email_problem": _email_problem(context, order),
+            "responses": _responses(context, order), "versions": [_version_out(context, v) for v in versions]}
 
 
 def list_all(context: TenantContext, status: str | None, supplier_id: uuid.UUID | None, page: int) -> list[dict]:
@@ -456,3 +459,13 @@ def pdf_url(context: TenantContext, storage: Storage, order_id: uuid.UUID, versi
     if version is None or not version.pdf_storage_key:
         raise Missing
     return storage.signed_url(context.tenant_id, version.pdf_storage_key)
+
+
+def _responses(context: TenantContext, order: PurchaseOrder) -> list[dict]:
+    rows = context.db.execute(
+        select(PoAcknowledgement, SupplierUser.full_name)
+        .outerjoin(SupplierUser, SupplierUser.id == PoAcknowledgement.supplier_user_id)
+        .where(PoAcknowledgement.tenant_id == context.tenant_id, PoAcknowledgement.order_id == order.id)
+        .order_by(PoAcknowledgement.created_at.desc())
+    )
+    return [{**{c.name: getattr(a, c.name) for c in PoAcknowledgement.__table__.columns}, "answered_by": name} for a, name in rows]

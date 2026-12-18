@@ -83,7 +83,16 @@ class OrderItem(BaseModel):
     created_at: datetime
 
 
+class ResponseOut(BaseModel):
+    version_no: int
+    decision: str
+    note: str | None
+    answered_by: str | None
+    created_at: datetime
+
+
 class OrderOut(OrderItem):
+    responses: list[ResponseOut]
     differences: list[str]
     email_problem: bool
     versions: list[VersionOut]

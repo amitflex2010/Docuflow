@@ -707,3 +707,15 @@ class PurchaseOrderLine(Base):
     discount_pct: Mapped[Decimal]
     tax_rate: Mapped[Decimal]
     amount: Mapped[Decimal]
+
+
+class PoAcknowledgement(Base):
+    __tablename__ = "po_acknowledgements"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    version_no: Mapped[int]
+    decision: Mapped[str]
+    note: Mapped[str | None]
+    supplier_user_id: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

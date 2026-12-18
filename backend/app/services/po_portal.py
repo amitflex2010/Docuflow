@@ -3,6 +3,7 @@ only its own orders that have been sent, and only their sent versions; the filte
 import uuid
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.services.masters import Missing
 from app.services.portal import PortalContext
@@ -12,6 +13,13 @@ from app.services.storage import Storage
 # How far a buyer's revision has got is the buyer's business: the supplier only learns that one is coming.
 HIDDEN = {"draft": "revision_pending", "approval_pending": "revision_pending", "approved": "revision_pending"}
 MONEY = ("freight", "net_total", "tax_total", "total")
+REFUSALS = {
+    "order_cancelled": "This order has been cancelled.",
+    "order_closed": "This order is closed.",
+    "order_answered": "You have already answered this order.",
+    "order_being_revised": "The buyer is revising this order. You will be told when the new version is sent.",
+    "order_superseded": "A newer version of this order has been sent. Read that one before answering.",
+}
 HEADER = (
     "SELECT o.id, o.number, o.status, o.sent_version, o.acknowledged_version, v.total, v.expected_delivery, v.sent_at "
     "FROM purchase_orders o JOIN purchase_order_versions v ON v.tenant_id = o.tenant_id AND v.order_id = o.id "
@@ -68,3 +76,34 @@ def pdf_url(context: PortalContext, storage: Storage, order_id: uuid.UUID, versi
     if found is None or not found["pdf_storage_key"]:
         raise Missing
     return storage.signed_url(context.tenant_id, found["pdf_storage_key"])
+
+
+class Refused(Exception):
+    def __init__(self, message: str):
+        self.message = message
+
+
+class NoteRequired(Exception):
+    pass
+
+
+def respond(context: PortalContext, order_id: uuid.UUID, version_no: int, decision: str, note: str | None) -> dict:
+    """The database function takes the order's lock and applies the rules; this role cannot write an order itself."""
+    try:
+        context.db.execute(
+            text("SELECT respond_to_purchase_order(:o, :v, :d, :n, :u)"),
+            {"o": order_id, "v": version_no, "d": decision, "n": note, "u": context.supplier_user_id},
+        )
+        context.db.commit()
+    except DBAPIError as error:
+        context.db.rollback()
+        said = str(error)
+        if "order_not_found" in said:
+            raise Missing from error
+        if "order_note_required" in said:
+            raise NoteRequired from error
+        message = next((m for code, m in REFUSALS.items() if code in said), None)
+        if message is None:
+            raise
+        raise Refused(message) from error
+    return detail(context, order_id)

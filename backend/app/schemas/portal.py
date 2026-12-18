@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints
 
@@ -105,3 +105,9 @@ class PortalOrderVersion(BaseModel):
 
 class PortalOrder(PortalOrderItem):
     versions: list[PortalOrderVersion]
+
+
+class OrderAnswer(BaseModel):
+    version_no: int
+    decision: Literal["accepted", "rejected", "change_requested"]
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None = None

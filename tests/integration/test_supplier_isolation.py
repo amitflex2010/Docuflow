@@ -121,6 +121,9 @@ def test_who_may_call_the_definer_functions(owner_engine, migrated):
         assert allowed("docuflow_app", "supplier_session_lookup(text)") is False
         assert allowed("docuflow_supplier", "supplier_session_end(text)") is True
         assert allowed("docuflow_app", "supplier_session_end(text)") is False
+        answer = "respond_to_purchase_order(uuid, integer, text, text, uuid)"
+        assert allowed("docuflow_supplier", answer) is True
+        assert allowed("docuflow_app", answer) is False
 
 
 def test_an_invitation_creates_one_account_tied_to_its_supplier(supplier):

@@ -3,8 +3,9 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
+from app.core.config import settings
 from app.core.db import SessionLocal, set_context
-from app.models.tables import AuditLog, Tenant
+from app.models.tables import AuditLog, PurchaseOrder, Supplier, Tenant, User
 from app.services import email, rfq_mail
 
 log = logging.getLogger("docuflow.po_mail")
@@ -39,3 +40,22 @@ def send(tenant_id: uuid.UUID, delivery: dict, compose=order_text) -> None:
         _send_one(tenant_id, delivery, compose)
     except Exception:
         log.exception("a purchase order notice could not be prepared")
+
+
+ANSWERS = {"accepted": "accepted", "rejected": "rejected", "change_requested": "asked to change"}
+
+
+def send_answer(tenant_id: uuid.UUID, order_id: uuid.UUID, decision: str) -> None:
+    """Tell whoever raised the order what the supplier answered."""
+    try:
+        with SessionLocal() as db:
+            set_context(db, tenant_id=tenant_id)
+            order = db.get(PurchaseOrder, order_id)
+            person = db.get(User, order.created_by) if order.created_by else None
+            if person is None:
+                return
+            supplier = db.get(Supplier, order.supplier_id).name
+            email.send(person.email, f"{supplier} {ANSWERS[decision]} {order.number}",
+                       f"{supplier} {ANSWERS[decision]} purchase order {order.number}. Sign in to read the answer.\n\n{settings.app_url}")
+    except Exception:
+        log.exception("the buyer could not be told about a supplier's answer")
