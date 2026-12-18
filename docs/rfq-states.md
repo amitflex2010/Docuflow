@@ -2,7 +2,7 @@
 
 ## RFQ
 
-    draft --publish--> published --close (or deadline passes)--> closed   (final)
+    draft --publish--> published --close (or deadline passes)--> closed --> evaluation --> awarded   (award-states.md)
       |                    |
       +------cancel--------+--> cancelled   (final)
 

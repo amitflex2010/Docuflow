@@ -100,6 +100,15 @@ reading of quote files are described in `docs/quote-states.md`.
 OpenAI with response storage off, as with invoices. The worker needs
 `OPENAI_API_KEY`; without it suppliers are told to enter the quote by hand.
 
+## Comparing quotes and awarding
+
+After an RFQ closes, the RFQ screen compares the quotes side by side with their landed cost. Start an evaluation to freeze them, score them,
+recommend a supplier per line, and have a second person approve it in **Approvals**. Criteria, weights and the approval limit are under
+**Settings**. States, formulas and permissions: [docs/award-states.md](docs/award-states.md).
+
+**What leaves your machine:** if you ask for AI notes, the comparison (competing prices and terms, under S1, S2) is sent to OpenAI with
+response storage off.
+
 ## Test
 
     docker compose run --rm test
@@ -131,7 +140,7 @@ rebuild with `docker compose build` (for web packages also run
 ## Not built yet
 
 Validation, duplicate detection, review and correction, export, automation, MCP,
-billing and malware scanning of uploads. Supplier quotes are next (see the Source-to-Pay plan). Only supplier sign-in is rate limited;
+billing and malware scanning of uploads. Purchase orders are next (see the Source-to-Pay plan). Only supplier sign-in is rate limited;
 internal sign-in and the rest of the API are not, so do not expose this to the internet.
 
 Object storage is VersityGW. The plan suggested MinIO, whose images are no
