@@ -4,9 +4,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from app.api.deps import TenantContext, require
 from app.api.rfqs import guarded
+from app.schemas import deliveries as d
 from app.schemas import purchase_orders as s
 from app.schemas.requisitions import FileLink
-from app.services import approvals, po_mail
+from app.services import approvals, deliveries, po_mail
 from app.services import purchase_orders as orders
 from app.services.storage import Storage, get_storage
 
@@ -52,6 +53,16 @@ def send(order_id: uuid.UUID, background: BackgroundTasks, context: TenantContex
     view, delivery = guarded(lambda: orders.send(context, storage, order_id))
     background.add_task(po_mail.send, context.tenant_id, delivery)
     return view
+
+
+@router.get("/{order_id}/schedule", response_model=list[d.ScheduleOut])
+def schedule(order_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: deliveries.schedule(context, order_id))
+
+
+@router.put("/{order_id}/schedule", response_model=list[d.ScheduleOut])
+def replace_schedule(order_id: uuid.UUID, body: d.ScheduleIn, context: TenantContext = Depends(can_manage)):
+    return guarded(lambda: deliveries.replace_schedule(context, order_id, body.model_dump()["rows"]))
 
 
 @router.get("/{order_id}/pdf", response_model=FileLink)

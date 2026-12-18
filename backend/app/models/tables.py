@@ -710,6 +710,16 @@ class PurchaseOrderLine(Base):
     amount: Mapped[Decimal]
 
 
+class PoDeliverySchedule(Base):
+    __tablename__ = "po_delivery_schedules"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    due_date: Mapped[date]
+    quantity: Mapped[Decimal]
+
+
 class PoAcknowledgement(Base):
     __tablename__ = "po_acknowledgements"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
