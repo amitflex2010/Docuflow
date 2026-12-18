@@ -446,6 +446,19 @@ class RfqEvent(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class QuoteEvaluation(Base):
+    __tablename__ = "quote_evaluations"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    versions: Mapped[dict] = mapped_column(JSONB)
+    criteria: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    manual_scores: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    active: Mapped[bool] = mapped_column(server_default="true")
+    created_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class RfqAttachment(Base):
     __tablename__ = "rfq_attachments"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

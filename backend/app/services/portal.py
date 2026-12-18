@@ -25,7 +25,7 @@ class PortalContext:
 
 
 HEADER = (
-    "SELECT r.id, r.number, r.title, r.status, r.deadline, r.specification, r.delivery_terms, r.payment_terms, "
+    "SELECT r.id, r.number, r.title, CASE WHEN r.status IN ('evaluation', 'awarded') THEN 'closed' ELSE r.status END AS status, r.deadline, r.specification, r.delivery_terms, r.payment_terms, "
     "(i.status <> 'declined' AND ((r.status = 'published' AND r.deadline > now()) "
     "OR (r.status IN ('published', 'closed') AND i.revision_until > now()))) AS accepting, i.status AS invitation_status "
     "FROM rfqs r JOIN rfq_supplier_invitations i ON i.tenant_id = r.tenant_id AND i.rfq_id = r.id "
