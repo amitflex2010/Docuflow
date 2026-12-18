@@ -115,6 +115,7 @@ function List({ onOpen }: { onOpen: (id: string) => void }) {
 function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const [rfq, setRfq] = useState<PortalRfq | null>(null);
   const [error, setError] = useState("");
+  const [declining, setDeclining] = useState(false);
   const reload = useCallback(() => {
     portalApi.rfq(id).then(setRfq, (problem) => setError((problem as Error).message));
   }, [id]);
@@ -124,6 +125,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
 
   async function decline() {
     setError("");
+    setDeclining(false);
     try {
       await portalApi.decline(id);
       reload();
@@ -181,11 +183,23 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           <PortalQuote rfq={rfq} />
           <PortalClarifications rfq={rfq} />
           {rfq.accepting && ["invited", "viewed"].includes(rfq.invitation_status) && (
-            <p>
-              <button type="button" onClick={decline}>
-                Decline to quote
-              </button>
-            </p>
+            <div>
+              {declining ? (
+                <>
+                  <p>Declining cannot be undone: you will not be able to quote on this request.</p>
+                  <button type="button" onClick={decline}>
+                    Yes, decline
+                  </button>{" "}
+                  <button type="button" onClick={() => setDeclining(false)}>
+                    Keep the request
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => setDeclining(true)}>
+                  Decline to quote
+                </button>
+              )}
+            </div>
           )}
         </>
       )}

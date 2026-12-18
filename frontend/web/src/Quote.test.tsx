@@ -252,6 +252,20 @@ test("files attached to a draft are listed, can be opened and can be removed bef
   expect(calls.some((c) => c.key === "DELETE /api/v1/portal/rfqs/q1/quote/attachments/a1")).toBe(true);
 });
 
+test("declining asks first, because it cannot be undone", async () => {
+  const calls = fakeApi(portalRoutes({ "POST /api/v1/portal/rfqs/q1/decline": () => ({ status: 204 }) }));
+  const declined = () => calls.some((c) => c.key === "POST /api/v1/portal/rfqs/q1/decline");
+  const user = await openRfq();
+  await user.click(await screen.findByRole("button", { name: "Decline to quote" }));
+  expect(screen.getByText(/cannot be undone/i)).toBeTruthy();
+  expect(declined()).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Keep the request" }));
+  expect(screen.queryByText(/cannot be undone/i)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Decline to quote" }));
+  await user.click(screen.getByRole("button", { name: "Yes, decline" }));
+  await waitFor(() => expect(declined()).toBe(true));
+});
+
 test("a supplier asks a question and sees it listed", async () => {
   let rows: unknown[] = [];
   const calls = fakeApi(
