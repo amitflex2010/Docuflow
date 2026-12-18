@@ -109,3 +109,22 @@ class ScoreIn(BaseModel):
     key: str
     score: Annotated[int, Field(ge=0, le=100)]
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+
+
+class Citation(BaseModel):
+    field: str
+    value: str | None
+
+
+class StatementOut(BaseModel):
+    text: str
+    cites: list[Citation]
+
+
+class ExplanationOut(BaseModel):
+    status: str
+    error: str | None
+    dropped: int
+    created_at: datetime
+    stale: bool
+    statements: list[StatementOut]

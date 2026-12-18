@@ -9,7 +9,7 @@ from app.core.db import SessionLocal
 from app.core.logging import configure_logging
 from app.core.queue import celery_app
 from app.processing.extractor import OpenAIExtractor
-from app.processing import quote_pipeline
+from app.processing import explain, quote_pipeline
 from app.processing.pipeline import process_job
 from app.services import rfq_mail, rfqs
 from app.services.storage import get_storage
@@ -40,6 +40,16 @@ def process_document(tenant_id: str, job_id: str) -> None:
         storage=get_storage(),
         extractor=OpenAIExtractor(settings.openai_api_key, settings.openai_model),
         enqueue=queue.enqueue,
+    )
+
+
+@celery_app.task(name="explain_evaluation", ignore_result=True)
+def explain_evaluation(tenant_id: str, explanation_id: str) -> None:
+    explain.run(
+        uuid.UUID(tenant_id),
+        uuid.UUID(explanation_id),
+        extractor=OpenAIExtractor(settings.openai_api_key, settings.openai_model),
+        enqueue=queue.enqueue_explanation,
     )
 
 

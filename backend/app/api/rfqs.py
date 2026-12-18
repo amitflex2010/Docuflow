@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Re
 
 from app.api.deps import TenantContext, require
 from app.schemas import awards as aw, clarifications as cs, comparison as cmp, quotes as qs, requisitions as req_schemas, rfqs as s
-from app.services import approvals, awards, clarifications, comparison, evaluations, files, masters, quote_review, rfq_attachments, rfq_mail, rfqs
+from app.services import approvals, awards, clarifications, comparison, evaluations, explanations, files, masters, quote_review, rfq_attachments, rfq_mail, rfqs
 from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1", tags=["rfqs"])
@@ -149,6 +149,16 @@ def recommend_award(rfq_id: uuid.UUID, body: aw.RecommendIn, context: TenantCont
 @router.get("/rfqs/{rfq_id}/awards", response_model=list[aw.AwardOut])
 def award_history(rfq_id: uuid.UUID, context: TenantContext = Depends(can_read)):
     return guarded(lambda: awards.history(context, rfq_id))
+
+
+@router.post("/rfqs/{rfq_id}/evaluation/explanation", status_code=202)
+def ask_for_explanation(rfq_id: uuid.UUID, context: TenantContext = Depends(can_manage)):
+    guarded(lambda: explanations.request(context, rfq_id))
+
+
+@router.get("/rfqs/{rfq_id}/evaluation/explanation", response_model=cmp.ExplanationOut | None)
+def read_explanation(rfq_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: explanations.read(context, rfq_id))
 
 
 @router.get("/rfqs/{rfq_id}/comparison", response_model=cmp.ComparisonOut)
