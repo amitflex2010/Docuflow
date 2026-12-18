@@ -720,6 +720,31 @@ class PoDeliverySchedule(Base):
     quantity: Mapped[Decimal]
 
 
+class DeliveryNotice(Base):
+    __tablename__ = "delivery_notices"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    challan_number: Mapped[str]
+    dispatched_on: Mapped[date]
+    expected_on: Mapped[date | None]
+    transporter: Mapped[str | None]
+    notes: Mapped[str | None]
+    supplier_user_id: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class DeliveryNoticeLine(Base):
+    __tablename__ = "delivery_notice_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    notice_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    description: Mapped[str]
+    unit_code: Mapped[str | None]
+    quantity: Mapped[Decimal]
+
+
 class PoAcknowledgement(Base):
     __tablename__ = "po_acknowledgements"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

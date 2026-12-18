@@ -65,6 +65,11 @@ def replace_schedule(order_id: uuid.UUID, body: d.ScheduleIn, context: TenantCon
     return guarded(lambda: deliveries.replace_schedule(context, order_id, body.model_dump()["rows"]))
 
 
+@router.get("/{order_id}/notices", response_model=list[d.NoticeOut])
+def notices(order_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: deliveries.notices(context, order_id))
+
+
 @router.get("/{order_id}/pdf", response_model=FileLink)
 def pdf(order_id: uuid.UUID, version: int | None = None, context: TenantContext = Depends(can_read),
         storage: Storage = Depends(get_storage)):

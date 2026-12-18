@@ -64,3 +64,48 @@ def test_warehouse_no_longer_reads_priced_orders(world):
     world.team["as"]("other")
     assert world.client.get("/api/v1/purchase-orders").status_code == 403
     assert world.client.get(f"/api/v1/purchase-orders/{view['id']}").status_code == 403
+
+
+def notify(browser, found, lines=None, **over):
+    body = {"challan_number": "DC-77", "dispatched_on": "2027-01-05", "expected_on": "2027-01-08", "transporter": "VRL",
+            "notes": None, "lines": lines or [{"line_no": 1, "quantity": "40"}], **over}
+    return browser.post(f"/api/v1/portal/orders/{found['id']}/notices", json=body)
+
+
+def test_a_supplier_sends_a_dispatch_notice_and_the_buyer_sees_it(world):
+    view, _ = accepted(world)
+    done = notify(world.a, view)
+    assert done.status_code == 201, done.text
+    [mine] = world.a.get(f"/api/v1/portal/orders/{view['id']}").json()["notices"]
+    assert (mine["challan_number"], float(mine["lines"][0]["quantity"])) == ("DC-77", 40.0)
+    world.team["as"]("buyer")
+    [seen] = world.client.get(f"/api/v1/purchase-orders/{view['id']}/notices").json()
+    assert (seen["challan_number"], seen["transporter"], seen["lines"][0]["description"]) == ("DC-77", "VRL", line_of(view)["description"])
+
+
+def test_a_notice_needs_an_accepted_order(world):
+    _, unanswered = accepted(world)
+    from test_po_send import send
+    assert send(world, unanswered).status_code == 200
+    assert notify(world.b, unanswered).status_code == 409
+
+
+def test_a_notice_cannot_name_another_line_or_exceed_the_order(world):
+    view, _ = accepted(world)
+    assert notify(world.a, view, [{"line_no": 9, "quantity": "1"}]).status_code == 422
+    assert notify(world.a, view, [{"line_no": 1, "quantity": "100000"}]).status_code == 422
+    assert notify(world.a, view, [{"line_no": 1, "quantity": "1"}, {"line_no": 1, "quantity": "1"}]).status_code == 422
+
+
+def test_a_notice_needs_a_challan_and_a_positive_quantity(world):
+    view, _ = accepted(world)
+    assert notify(world.a, view, challan_number="  ").status_code == 422
+    assert notify(world.a, view, [{"line_no": 1, "quantity": "0"}]).status_code == 422
+    assert notify(world.a, view, expected_on="2027-01-01").status_code == 422
+
+
+def test_another_supplier_cannot_notify_or_read(world):
+    view, _ = accepted(world)
+    assert notify(world.a, view).status_code == 201
+    assert notify(world.b, view).status_code == 404
+    assert world.b.get(f"/api/v1/portal/orders/{view['id']}").status_code == 404

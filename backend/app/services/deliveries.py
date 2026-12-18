@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import delete, select
 
 from app.api.deps import TenantContext
-from app.models.tables import AuditLog, PoDeliverySchedule, PurchaseOrder
+from app.models.tables import AuditLog, DeliveryNotice, DeliveryNoticeLine, PoDeliverySchedule, PurchaseOrder
 from app.services import purchase_orders as orders
 from app.services import rfqs
 
@@ -53,3 +53,26 @@ def replace_schedule(context: TenantContext, order_id: uuid.UUID, rows: list[dic
                             detail={"id": str(order.id), "number": order.number, "rows": len(rows)}))
     context.db.commit()
     return schedule_of(context, order.id)
+
+
+def notices_of(context: TenantContext, order_id: uuid.UUID) -> list[dict]:
+    """The supplier's dispatch notices, newest first."""
+    notices = context.db.scalars(
+        select(DeliveryNotice)
+        .where(DeliveryNotice.tenant_id == context.tenant_id, DeliveryNotice.order_id == order_id)
+        .order_by(DeliveryNotice.created_at.desc())
+    ).all()
+    lines = defaultdict(list)
+    for line in context.db.scalars(
+        select(DeliveryNoticeLine)
+        .where(DeliveryNoticeLine.tenant_id == context.tenant_id, DeliveryNoticeLine.notice_id.in_([n.id for n in notices]))
+        .order_by(DeliveryNoticeLine.rfq_line_no)
+    ):
+        lines[line.notice_id].append({k: getattr(line, k) for k in ("rfq_line_no", "description", "unit_code", "quantity")})
+    keys = ("id", "challan_number", "dispatched_on", "expected_on", "transporter", "notes", "created_at")
+    return [{**{k: getattr(n, k) for k in keys}, "lines": lines[n.id]} for n in notices]
+
+
+def notices(context: TenantContext, order_id: uuid.UUID) -> list[dict]:
+    orders.find(context, order_id)
+    return notices_of(context, order_id)

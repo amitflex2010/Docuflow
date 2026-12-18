@@ -7,6 +7,7 @@ from pydantic import BaseModel, StringConstraints
 
 from app.schemas.auth import Email, Name
 
+from app.schemas.deliveries import NoticeOut
 
 class LoginIn(BaseModel):
     email: Email
@@ -105,6 +106,7 @@ class PortalOrderVersion(BaseModel):
 
 class PortalOrder(PortalOrderItem):
     versions: list[PortalOrderVersion]
+    notices: list[NoticeOut]
 
 
 class OrderAnswer(BaseModel):
