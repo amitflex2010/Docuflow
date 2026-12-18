@@ -18,7 +18,7 @@ from app.core.db import SessionLocal, set_context
 from app.models.tables import Document, DocumentPage, Extraction, Invoice, InvoiceItem, ProcessingJob
 from app.processing.errors import NotConfigured, PermanentError, TransientError
 from app.processing.extractor import PROMPT_VERSION
-from app.processing.schema import to_date, to_decimal
+from app.processing.schema import to_currency, to_decimal, to_document_type, to_gstin, to_invoice_date, to_unit
 from app.processing.text import clean_text, read_pages
 
 logger = logging.getLogger("docuflow.pipeline")
@@ -152,28 +152,35 @@ def _succeed(tenant_id, job_id, document_id, attempt, pages, result, provider, d
         if job is None:
             return "skipped"
         _save_pages(db, tenant_id, document_id, pages)
+        document = db.get(Document, document_id)
+        job.status, job.error, job.locked_until = "succeeded", None, None
+        document.status, document.error, document.page_count = "completed", None, len(pages)
+        # Someone typed the invoice in while this job was waiting to run again: theirs stands.
+        if db.scalar(select(Invoice.id).where(Invoice.tenant_id == tenant_id, Invoice.document_id == document_id)):
+            return "succeeded"
         db.add(Extraction(tenant_id=tenant_id, document_id=document_id, job_id=job_id, provider=provider,
                           model=result.model, prompt_version=PROMPT_VERSION, duration_ms=duration,
                           input_tokens=result.input_tokens, output_tokens=result.output_tokens,
                           raw=_clean(result.raw | {"fields": data.model_dump()})))
         invoice_id = uuid.uuid4()
+        values = {name: _text(getattr(data, name)) for name in _TEXT_FIELDS}
+        values |= {"currency": to_currency(values["currency"]), "supplier_gstin": to_gstin(values["supplier_gstin"]),
+                   "buyer_gstin": to_gstin(values["buyer_gstin"])}
         db.add(Invoice(
             id=invoice_id, tenant_id=tenant_id, document_id=document_id,
-            invoice_date=to_date(data.invoice_date), due_date=to_date(data.due_date),
-            **{name: _text(getattr(data, name)) for name in _TEXT_FIELDS},
+            invoice_date=to_invoice_date(data.invoice_date), due_date=to_invoice_date(data.due_date),
+            document_type=to_document_type(data.document_type),
+            **values,
             **{name: to_decimal(getattr(data, name), _MONEY_LIMIT) for name in _MONEY_FIELDS},
         ))
         db.flush()
         for number, item in enumerate(data.items[:MAX_ITEMS], start=1):
             db.add(InvoiceItem(
                 tenant_id=tenant_id, invoice_id=invoice_id, line_number=number,
-                description=_text(item.description), hsn_sac=_text(item.hsn_sac), unit=_text(item.unit),
+                description=_text(item.description), hsn_sac=_text(item.hsn_sac), unit=to_unit(_text(item.unit)),
                 quantity=to_decimal(item.quantity), unit_price=to_decimal(item.unit_price),
                 discount=to_decimal(item.discount, _MONEY_LIMIT),
                 tax_rate=to_decimal(item.tax_rate, Decimal(1000)),
                 line_total=to_decimal(item.line_total, _MONEY_LIMIT),
             ))
-        job.status, job.error, job.locked_until = "succeeded", None, None
-        document = db.get(Document, document_id)
-        document.status, document.error, document.page_count = "completed", None, len(pages)
     return "succeeded"

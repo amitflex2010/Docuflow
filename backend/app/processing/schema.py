@@ -43,6 +43,7 @@ class InvoiceData(BaseModel):
     cess: str | None
     total: str | None
     items: list[ItemData]
+    document_type: str | None
 
 
 _MONEY_MARKS = re.compile(r"₹|\brs\.?|\binr\b|/-|,|%", re.IGNORECASE)

@@ -73,6 +73,7 @@ def _store_all(context, storage, incoming, accepted, jobs, rejected, seen, store
             size_bytes=len(data),
             storage_key=key,
             status="queued",
+            sha256=digest,
         )
         db.add(document)
         db.flush()
@@ -144,7 +145,9 @@ def retry(context: TenantContext, document_id: uuid.UUID) -> bool:
     document = _find(context, document_id, lock=True)
     if document is None:
         return False
-    if document.status not in ("failed", "waiting"):
+    # A new reading would compete with what a person entered, or reopen a finished review.
+    entered = context.db.scalar(select(Invoice.id).where(Invoice.tenant_id == context.tenant_id, Invoice.document_id == document_id))
+    if document.status not in ("failed", "waiting") or entered or document.review_status != "pending":
         raise NotRetryable
     job_id = uuid.uuid4()
     document.status, document.error = "queued", None

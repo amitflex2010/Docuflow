@@ -75,7 +75,7 @@ def test_success_stores_everything(queued, run):
     [page] = rows(tenant, DocumentPage)
     assert "INV-2041" in page.text
     [extraction] = rows(tenant, Extraction)
-    assert (extraction.provider, extraction.model, extraction.prompt_version) == ("fake", "fake-1", "1")
+    assert (extraction.provider, extraction.model, extraction.prompt_version) == ("fake", "fake-1", "2")
     assert (extraction.input_tokens, extraction.output_tokens) == (5, 6)
     assert extraction.duration_ms >= 0
     [invoice] = rows(tenant, Invoice)
@@ -168,3 +168,23 @@ def test_a_dead_workers_job_is_taken_over(queued, run, owner_engine):
         c.execute(text("update processing_jobs set status='running', attempts=1, locked_until=now() - interval '1 second'"))
     assert run(Fake()) == "succeeded"
     assert state(tenant)[1].attempts == 2 and len(rows(tenant, Invoice)) == 1
+
+
+def test_what_was_read_is_normalised(queued, run):
+    item = ItemData(**({name: None for name in ItemData.model_fields} | {"description": "Wire", "unit": "nos."}))
+    run(Fake(currency="Rs.", document_type="Invoice", invoice_date="05/03/2026", total="₹ 2,950/-",
+             supplier_gstin=" 27aapfu0939f1zv ", items=[item]))
+    [invoice] = rows(queued[0], Invoice)
+    assert (invoice.currency, invoice.document_type, invoice.invoice_date, invoice.total, invoice.supplier_gstin) == (
+        "INR", "invoice", date(2026, 3, 5), Decimal("2950.00"), "27AAPFU0939F1ZV")
+    assert [i.unit for i in rows(queued[0], InvoiceItem)] == ["NOS"]
+
+
+def test_a_reading_never_overwrites_an_entered_invoice(queued, run):
+    tenant = queued[0]
+    [document] = rows(tenant, Document)
+    with SessionLocal() as db, db.begin():
+        set_context(db, tenant_id=tenant)
+        db.add(Invoice(tenant_id=tenant, document_id=document.id, invoice_number="TYPED-1"))
+    assert run(Fake()) == "succeeded"
+    assert [i.invoice_number for i in rows(tenant, Invoice)] == ["TYPED-1"]
