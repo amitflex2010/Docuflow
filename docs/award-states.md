@@ -43,7 +43,7 @@ Total = sum of weight x points / 100. A total appears once every hand score is i
 - The recommendation stores a snapshot of the criteria, scores and flags, and cannot be changed. One may be waiting at a time, and scores are frozen while it waits.
 - **Approval** is by someone else, in the approvals inbox. The award needs `awards.approve` (owner, admin, purchase manager, finance approver), or `awards.approve_high` (owner, admin, finance approver) when the total is above the organization's limit (standard: 5,00,000) or a line's item category is listed. If nobody else could approve, the recommendation is refused. The level is fixed when the recommendation is made.
 - Approval is refused if, by then, a recommended quote has expired or the supplier is no longer active. Reject or return need a reason.
-- An approved award and its lines cannot be changed by the application. Purchase orders will be made from them.
+- An approved award and its lines cannot be changed by the application. [Purchase orders](po-states.md) are made from them.
 
 An organization with only one person who may approve awards cannot complete one.
 
