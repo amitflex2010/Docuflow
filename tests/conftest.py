@@ -125,6 +125,16 @@ def enqueued(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def match_jobs(monkeypatch):
+    """Record re-matching jobs instead of sending them to a broker."""
+    from app.core import queue
+
+    jobs = []
+    monkeypatch.setattr(queue, "enqueue_match", lambda tenant_id, order_id: jobs.append((tenant_id, order_id)))
+    return jobs
+
+
+@pytest.fixture(autouse=True)
 def quote_jobs(monkeypatch):
     """Record quote-reading jobs instead of sending them to a broker."""
     from app.core import queue

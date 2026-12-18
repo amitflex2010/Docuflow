@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, File, HTTPExcep
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core import queue
 from app.core.db import get_db, get_supplier_db, set_supplier_context
 from app.schemas.deliveries import NoticeIn
 from app.schemas import clarifications as cs, portal as s, quotes as qs
@@ -263,4 +264,6 @@ def acknowledge(order_id: uuid.UUID, body: s.OrderAnswer, background: Background
     except po_portal.Refused as error:
         raise HTTPException(409, error.message)
     background.add_task(po_mail.send_answer, context.tenant_id, order_id, body.decision)
+    if body.decision == "accepted":  # the agreed price may have changed
+        background.add_task(queue.enqueue_match, context.tenant_id, order_id)
     return done

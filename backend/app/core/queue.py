@@ -42,3 +42,11 @@ def enqueue_explanation(tenant_id: uuid.UUID, explanation_id: uuid.UUID, countdo
         )
     except Exception:
         logger.exception("could not queue explanation", extra={"fields": {"explanation_id": str(explanation_id)}})
+
+
+def enqueue_match(tenant_id: uuid.UUID, order_id: uuid.UUID) -> None:
+    """Never raises: "Match again" on an invoice does the same thing."""
+    try:
+        celery_app.send_task("match_order", args=[str(tenant_id), str(order_id)], retry=False, ignore_result=True)
+    except Exception:
+        logger.exception("could not queue matching", extra={"fields": {"order_id": str(order_id)}})

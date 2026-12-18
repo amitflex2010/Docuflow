@@ -1,18 +1,22 @@
 """A supplier sends an invoice against its own order. The portal role writes through one function and reads through another."""
 import uuid
+from decimal import Decimal
 
 import pytest
 
 import samples
 from app.processing.errors import PermanentError
 from app.processing.pipeline import process_job
+from app.processing.schema import ItemData
+from app.worker import match_order
 from app.services import invoice_portal
 from app.services.storage import get_storage
 from helpers import tenant_sql
 from test_awards import set_roles
 from test_po_changes import act
 from test_po_response import answer, sent
-from test_po_send import send
+from test_po_send import order, send
+from test_receipts import received, reverse
 from test_pipeline import Fake
 from test_po_approval import change, decide, order_tasks, submit_order
 
@@ -84,22 +88,90 @@ def test_a_rejected_file_may_be_sent_again_and_the_supplier_sees_why(world, enqu
     assert len(documents(world)) == 2
 
 
-def test_the_supplier_sees_values_only_once_accepted_and_never_internal_errors(world, enqueued, order_a):
-    upload(world.a, order_a)
-    read_next(world, enqueued, total="2950", invoice_number="S-1", supplier_name="Supplier 0", invoice_date="2026-03-05")
-    [before] = shown(world.a, order_a)["invoices"]
-    assert (before["state"], before["invoice_number"], before["total"]) == ("under_review", None, None)
+def bill_values(world, found, quantity="10"):
+    """What the reader would find on an invoice that agrees with the order's one line."""
+    version = next(v for v in shown(world.a, found)["versions"] if v["status"] == "sent")
+    line = version["lines"][0]
+    price = Decimal(line["unit_price"]) * (1 - Decimal(line["discount_pct"]) / 100)
+    net = Decimal(quantity) * price
+    total = (net * (1 + Decimal(line["tax_rate"]) / 100)).quantize(Decimal("0.01"))
+    empty = {name: None for name in ItemData.model_fields}
+    item = ItemData(**(empty | {"description": line["description"], "quantity": quantity, "unit": line["unit_code"],
+                                "unit_price": str(price), "tax_rate": line["tax_rate"]}))
+    return dict(total=str(total), invoice_number="S-1", supplier_name="Supplier 0", invoice_date="2026-03-05", items=[item])
+
+
+def confirm_newest(world):
     as_accounts(world)
-    [row] = world.client.get(DOCS).json()
+    row = world.client.get(DOCS).json()[0]
     done = world.client.post(f"{DOCS}/{row['id']}/confirm", json={"edit_version": 1, "note": "Checked."})
     assert done.status_code == 200, done.text
-    [after] = shown(world.a, order_a)["invoices"]
-    assert (after["state"], after["invoice_number"], after["total"], after["reason"]) == ("accepted", "S-1", "2950.00", None)
+    return done.json()
+
+
+def states(world, found):
+    return [(i["state"], i["invoice_number"], i["total"]) for i in shown(world.a, found)["invoices"]]
+
+
+def warehouse_view(world, found):
+    set_roles(world, "other", "warehouse_executive")
+    world.team["as"]("buyer")
+    return order(world, found["id"]).json()
+
+
+def test_the_supplier_sees_values_only_once_accepted_and_never_internal_errors(world, enqueued, order_a):
+    upload(world.a, order_a)
+    values = bill_values(world, order_a)
+    read_next(world, enqueued, **values)
+    assert states(world, order_a) == [("under_review", None, None)]
+    view = warehouse_view(world, order_a)
+    received(world, view, 10)
+    assert confirm_newest(world)["document"]["match_status"] == "matched"
+    assert states(world, order_a) == [("accepted", "S-1", values["total"])]
 
     upload(world.a, order_a, samples.pdf(lines=["another"]))
     read_next(world, enqueued, PermanentError("Secret internal reason."))
     body = world.a.get(f"/api/v1/portal/orders/{order_a['id']}").text
     assert "Secret" not in body and '"under_review"' in body
+
+
+def test_accepted_only_once_matched(world, enqueued, order_a):
+    upload(world.a, order_a)
+    read_next(world, enqueued, **bill_values(world, order_a))
+    assert confirm_newest(world)["document"]["match_status"] == "exception"  # nothing received yet
+    assert states(world, order_a) == [("under_review", None, None)]
+    received(world, warehouse_view(world, order_a), 10)
+    assert states(world, order_a)[0][0] == "accepted"
+
+
+def test_a_reversed_receipt_takes_accepted_back(world, enqueued, order_a):
+    upload(world.a, order_a)
+    read_next(world, enqueued, **bill_values(world, order_a))
+    receipt = received(world, warehouse_view(world, order_a), 10)
+    confirm_newest(world)
+    assert states(world, order_a)[0][0] == "accepted"
+    assert reverse(world, receipt).status_code == 200
+    assert states(world, order_a) == [("under_review", None, None)]
+
+
+def test_accepting_a_new_version_rematches(world, enqueued, order_a, match_jobs):
+    upload(world.a, order_a)
+    read_next(world, enqueued, **bill_values(world, order_a, "95"))
+    received(world, warehouse_view(world, order_a), 95)
+    confirm_newest(world)
+    assert states(world, order_a)[0][0] == "accepted"
+    assert act(world, order_a, "revisions", "Fewer rods").status_code == 200
+    change(world, order_a, lambda b: b["lines"][0].update(unit_price="1"))
+    assert submit_order(world, order_a).status_code == 200
+    for task in order_tasks(world):
+        assert decide(world, task["task_id"]).status_code == 200
+    assert send(world, order_a).status_code == 200
+    assert states(world, order_a)[0][0] == "accepted"  # not yet agreed to: the accepted price still holds
+    match_jobs.clear()
+    assert answer(world.a, order_a, version=2).status_code == 200
+    [(tenant_id, order_id)] = match_jobs
+    match_order(str(tenant_id), str(order_id))
+    assert states(world, order_a) == [("under_review", None, None)]
 
 
 def test_an_order_not_yet_accepted_takes_no_invoice(world, enqueued):
