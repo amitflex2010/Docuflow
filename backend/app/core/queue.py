@@ -7,8 +7,21 @@ from app.core.config import settings
 
 logger = logging.getLogger("docuflow.queue")
 
+# A job is killed after this long; its lock outlives that by a minute, so a dead worker costs about 11 minutes.
+TASK_TIME_LIMIT = 600
+
 celery_app = Celery("docuflow", broker=settings.redis_url)
 celery_app.conf.broker_transport_options = {"socket_connect_timeout": 2, "socket_timeout": 5}
+
+
+def enqueue_quote_extraction(tenant_id: uuid.UUID, extraction_id: uuid.UUID, countdown: int = 0) -> None:
+    """Never raises: a reading left in the database is picked up again by the sweeper."""
+    try:
+        celery_app.send_task(
+            "extract_quote", args=[str(tenant_id), str(extraction_id)], countdown=countdown, retry=False, ignore_result=True
+        )
+    except Exception:
+        logger.exception("could not queue quote reading", extra={"fields": {"extraction_id": str(extraction_id)}})
 
 
 def enqueue(tenant_id: uuid.UUID, job_id: uuid.UUID, countdown: int = 0) -> None:

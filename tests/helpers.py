@@ -1,4 +1,5 @@
 """Shared builders for tests."""
+import re
 from datetime import date, datetime, timedelta, timezone
 
 SOON = (date.today() + timedelta(days=10)).isoformat()
@@ -68,7 +69,7 @@ def ready(client, team, suppliers=1, **extra):
     return rfq, requisition, found
 
 
-def seed_rfq(tenant_id, user_id, supplier_ids, status="published", hours=48, title="Seeded RFQ", invited_status="invited"):
+def seed_rfq(tenant_id, user_id, supplier_ids, status="published", hours=48, title="Seeded RFQ", invited_status="invited", lines=1):
     """An RFQ and its invitations inserted directly (as the application role), for isolation tests."""
     import uuid
     from sqlalchemy import text
@@ -89,10 +90,11 @@ def seed_rfq(tenant_id, user_id, supplier_ids, status="published", hours=48, tit
             ),
             {**p, "r": req},
         )
-        db.execute(
-            text("insert into rfq_lines (tenant_id, rfq_id, line_no, description, quantity, unit_id, unit_code) values (:t, :r, 1, 'Steel rod', 5, :un, 'KG')"),
-            {**p, "r": rfq, "un": unit},
-        )
+        for number in range(1, lines + 1):
+            db.execute(
+                text("insert into rfq_lines (tenant_id, rfq_id, line_no, description, quantity, unit_id, unit_code) values (:t, :r, :n, 'Steel rod', 5, :un, 'KG')"),
+                {**p, "r": rfq, "un": unit, "n": number},
+            )
         for supplier_id in supplier_ids:
             db.execute(
                 text("insert into rfq_supplier_invitations (tenant_id, rfq_id, supplier_id, contact_email, invited_at, status) values (:t, :r, :sp, 'x@x.example', now(), :inv)"),
@@ -113,3 +115,72 @@ def supplier_login(tenant_id, supplier_id, email, password="correct horse batter
         db.commit()
     with SessionLocal() as db:
         return supplier_accounts.create_from_invitation(db, token, "Ravi", password)
+
+
+def as_supplier(supplier_engine, tenant_id=None, supplier_id=None):
+    """A session on the supplier database role, scoped like a portal request."""
+    from sqlalchemy.orm import Session
+    from app.core.db import set_supplier_context
+
+    db = Session(supplier_engine)
+    if tenant_id is not None:
+        set_supplier_context(db, tenant_id, supplier_id)
+    return db
+
+
+PASSWORD = "correct horse battery"
+
+
+def sign_in(browser, email, password=PASSWORD):
+    return browser.post("/api/v1/portal/login", json={"email": email, "password": password})
+
+
+def token_for(mailbox, address):
+    bodies = [body for to, _, body in mailbox if to == address]
+    return re.search(r"token=([\w-]+)", bodies[0]).group(1)
+
+
+def accept(browser, token, name="Ravi", password=PASSWORD):
+    return browser.post("/api/v1/portal/accept", json={"token": token, "full_name": name, "password": password})
+
+
+def tenant_sql(tenant_id, statement, **params):
+    """Run SQL as the application role scoped to an organization."""
+    from sqlalchemy import text
+    from app.core.db import SessionLocal, set_context
+
+    with SessionLocal() as db, db.begin():
+        set_context(db, tenant_id=tenant_id)
+        result = db.execute(text(statement), params)
+        return result.all() if result.returns_rows else []
+
+
+# (freight, [(qty, price, discount %, tax %, no_bid)], subtotal, tax_total, grand_total): worked by hand, rounding half up per line.
+QUOTE_CASES = [
+    ("50", [("10", "100", "10", "18", False)], "900.00", "162.00", "1112.00"),
+    ("0.5", [("3", "33.3333", "0", "5", False)], "100.00", "5.00", "105.50"),
+    ("0", [("2.5", "19.99", "2.5", "12", False), ("7", "0.125", "0", "0", False), (None, None, "0", "0", True)], "49.61", "5.85", "55.46"),
+]
+
+
+PRICED = {"rfq_line_no": 1, "quantity": "100", "unit_code": "KG", "unit_price": "55.50", "discount_pct": "10", "tax_rate": "18"}
+
+
+def quote_body(**over):
+    base = {
+        "valid_until": "2099-01-01", "delivery_days": 14, "warranty_months": 12, "payment_terms": "Net 30",
+        "freight": "50", "notes": "Prices hold for the validity period.", "lines": [PRICED],
+    }
+    return {**base, **over}
+
+
+def url(world, tail=""):
+    return f"/api/v1/portal/rfqs/{world.rfq}/quote{tail}"
+
+
+def save(browser, world, **over):
+    return browser.put(url(world), json=quote_body(**over))
+
+
+def draft_of(view):
+    return next(v for v in view["versions"] if v["status"] == "draft")

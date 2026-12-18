@@ -16,26 +16,6 @@ INTERNAL_TABLES = [
 ]
 
 
-@pytest.fixture(scope="session")
-def supplier_engine():
-    engine = create_engine(settings.supplier_database_url)
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture
-def supplier(two_tenants, owner_engine):
-    """One supplier in each organization; returns {'a': (tenant, supplier), 'b': ...}."""
-    made = {}
-    for name, (tenant_id, _user) in two_tenants.items():
-        supplier_id = uuid.uuid4()
-        with owner_engine.begin() as c:
-            c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": str(tenant_id)})
-            c.execute(text("insert into suppliers (id, tenant_id, name) values (:i, :t, :n)"), {"i": supplier_id, "t": tenant_id, "n": f"Supplier {name}"})
-        made[name] = (tenant_id, supplier_id)
-    return made
-
-
 def invite(owner_side, email, tenant_id, supplier_id):
     with SessionLocal() as db:
         token = tokens.issue(db, tokens.SUPPLIER_INVITATION, email, timedelta(days=7), tenant_id=tenant_id, supplier_id=supplier_id)
@@ -59,10 +39,41 @@ def test_supplier_role_cannot_read_any_internal_table(supplier_engine, migrated)
 EXPECTED = {
     ("rfqs", "SELECT"): {"id", "tenant_id", "number", "title", "specification", "delivery_terms", "payment_terms", "deadline", "status", "published_at", "closed_at"},
     ("rfq_lines", "SELECT"): {"id", "tenant_id", "rfq_id", "line_no", "description", "quantity", "unit_code", "specification"},
-    ("rfq_supplier_invitations", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "status", "invited_at", "viewed_at"},
+    ("rfq_supplier_invitations", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "status", "invited_at", "viewed_at", "revision_until"},
     ("rfq_supplier_invitations", "UPDATE"): {"status", "viewed_at"},
     ("rfq_attachments", "SELECT"): {"id", "tenant_id", "rfq_id", "filename", "content_type", "size_bytes", "storage_key"},
+    ("supplier_quotes", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "created_at"},
+    ("supplier_quotes", "INSERT"): {"id", "tenant_id", "rfq_id", "supplier_id"},
+    ("supplier_quote_versions", "SELECT"): {
+        "id", "tenant_id", "quote_id", "version_no", "status", "currency", "valid_until", "delivery_days", "warranty_months",
+        "payment_terms", "freight", "notes", "edit_version", "subtotal", "tax_total", "grand_total", "submitted_at", "created_at",
+    },
+    ("supplier_quote_versions", "INSERT"): {"id", "tenant_id", "quote_id", "valid_until", "delivery_days", "warranty_months", "payment_terms", "freight", "notes"},
+    ("supplier_quote_versions", "UPDATE"): {"valid_until", "delivery_days", "warranty_months", "payment_terms", "freight", "notes", "edit_version"},
+    ("supplier_quote_lines", "SELECT"): {
+        "id", "tenant_id", "version_id", "rfq_line_no", "description", "spec_response", "quantity", "unit_code", "unit_price",
+        "discount_pct", "tax_rate", "line_delivery_days", "no_bid",
+    },
+    ("supplier_quote_lines", "INSERT"): {
+        "id", "tenant_id", "version_id", "rfq_line_no", "description", "spec_response", "quantity", "unit_code", "unit_price",
+        "discount_pct", "tax_rate", "line_delivery_days", "no_bid",
+    },
+    ("supplier_quote_lines", "UPDATE"): {
+        "description", "spec_response", "quantity", "unit_code", "unit_price", "discount_pct", "tax_rate", "line_delivery_days", "no_bid",
+    },
+    ("quote_attachments", "SELECT"): {"id", "tenant_id", "version_id", "filename", "content_type", "size_bytes", "storage_key", "created_at"},
+    ("quote_attachments", "INSERT"): {"id", "tenant_id", "version_id", "filename", "content_type", "size_bytes", "storage_key"},
+    ("quote_events", "INSERT"): {"id", "tenant_id", "quote_id", "version_id", "kind", "detail"},
+    # Who answered stays internal.
+    ("rfq_clarifications", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "question", "asked_at", "answer", "answered_at", "share_with_all"},
+    ("rfq_clarifications", "INSERT"): {"id", "tenant_id", "rfq_id", "supplier_id", "question"},
+    # What the AI read: the outcome, never the raw model output.
+    ("quote_extractions", "SELECT"): {"id", "tenant_id", "version_id", "attachment_id", "status", "normalized", "issues", "error"},
+    ("quote_extractions", "INSERT"): {"id", "tenant_id", "version_id", "attachment_id", "supplier_id", "status"},
+    ("quote_extractions", "UPDATE"): {"status"},
 }
+# Rows the supplier may delete: only while a draft, enforced by row policy.
+DELETABLE = {"supplier_quote_lines", "quote_attachments"}
 
 
 def test_supplier_role_has_exactly_the_expected_privileges(owner_engine, migrated):
@@ -79,7 +90,8 @@ def test_supplier_role_has_exactly_the_expected_privileges(owner_engine, migrate
                     granted.setdefault((table, privilege), set()).add(column)
         for table in {t for t, _ in columns}:
             for privilege in ("DELETE", "TRUNCATE", "TRIGGER"):
-                assert not c.scalar(text("select has_table_privilege('docuflow_supplier', :t, :p)"), {"t": table, "p": privilege}), (table, privilege)
+                allowed = privilege == "DELETE" and table in DELETABLE
+                assert bool(c.scalar(text("select has_table_privilege('docuflow_supplier', :t, :p)"), {"t": table, "p": privilege})) == allowed, (table, privilege)
     assert granted == EXPECTED
 
 
@@ -213,15 +225,7 @@ def test_an_expired_session_does_not_resolve(supplier, supplier_engine, owner_en
 
 from sqlalchemy.orm import Session  # noqa: E402
 
-from helpers import seed_rfq  # noqa: E402
-
-
-def as_supplier(supplier_engine, tenant_id=None, supplier_id=None):
-    db = Session(supplier_engine)
-    if tenant_id is not None:
-        from app.core.db import set_supplier_context
-        set_supplier_context(db, tenant_id, supplier_id)
-    return db
+from helpers import as_supplier, seed_rfq  # noqa: E402
 
 
 @pytest.fixture

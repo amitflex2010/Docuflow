@@ -211,3 +211,11 @@ def test_attachments_are_limited_and_only_while_draft(client, team):
     assert client.post(url, files=many).status_code == 422
     client.post(f"/api/v1/rfqs/{rfq['id']}/publish")
     assert client.post(url, files=[("files", ("late.pdf", samples.pdf(), "application/pdf"))]).status_code == 409
+
+
+def test_a_failed_database_write_leaves_no_stored_rfq_attachment(client, team, storage_spy, failing_commit):
+    rfq, _ = draft(client, team)
+    failing_commit()
+    with pytest.raises(RuntimeError):
+        client.post(f"/api/v1/rfqs/{rfq['id']}/attachments", files=[("files", ("d.pdf", samples.pdf(), "application/pdf"))])
+    assert len(storage_spy["put"]) == 1 and storage_spy["delete"] == storage_spy["put"]

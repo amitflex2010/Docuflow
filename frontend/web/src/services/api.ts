@@ -220,6 +220,7 @@ export type Invitation = {
   invited_at: string | null;
   viewed_at: string | null;
   reminded_at: string | null;
+  revision_until: string | null;
 };
 export type Rfq = {
   id: string;
@@ -257,6 +258,107 @@ export const rfqApi = {
   publish: (id: string) => request<Rfq>("POST", `/rfqs/${id}/publish`),
   close: (id: string) => request<Rfq>("POST", `/rfqs/${id}/close`),
   cancel: (id: string) => request<Rfq>("POST", `/rfqs/${id}/cancel`),
+  quotes: (id: string) => request<QuoteReview>("GET", `/rfqs/${id}/quotes`),
+  quoteVersion: (id: string, quoteId: string, number: number) =>
+    request<ReviewVersion>("GET", `/rfqs/${id}/quotes/${quoteId}/versions/${number}`),
+  allowRevision: (id: string, invitationId: string, days: number, reason: string) =>
+    request<Rfq>("POST", `/rfqs/${id}/invitations/${invitationId}/allow-revision`, { days, reason }),
+  clarifications: (id: string) => request<BuyerClarification[]>("GET", `/rfqs/${id}/clarifications`),
+  answer: (id: string, clarificationId: string, answer: string, share_with_all: boolean) =>
+    request<BuyerClarification>("POST", `/rfqs/${id}/clarifications/${clarificationId}/answer`, { answer, share_with_all }),
+};
+
+export type QuoteLine = {
+  rfq_line_no: number;
+  description: string;
+  spec_response: string | null;
+  quantity: string | null;
+  unit_code: string | null;
+  unit_price: string | null;
+  discount_pct: string;
+  tax_rate: string;
+  line_delivery_days: number | null;
+  no_bid: boolean;
+};
+export type QuoteVersion = {
+  id: string;
+  version_no: number;
+  status: "draft" | "submitted";
+  valid_until: string | null;
+  delivery_days: number | null;
+  warranty_months: number | null;
+  payment_terms: string | null;
+  freight: string;
+  notes: string | null;
+  edit_version: number;
+  subtotal: string | null;
+  tax_total: string | null;
+  grand_total: string | null;
+  submitted_at: string | null;
+  lines: QuoteLine[];
+  attachments: { id: string; filename: string; content_type: string; size_bytes: number }[];
+  preview: { subtotal: string; tax_total: string; grand_total: string } | null;
+};
+export type QuoteView = { rfq_id: string; can_edit: boolean; can_revise: boolean; declined: boolean; versions: QuoteVersion[] };
+export type QuoteInput = {
+  valid_until: string | null;
+  delivery_days: number | null;
+  warranty_months: number | null;
+  payment_terms: string | null;
+  freight: string;
+  notes: string | null;
+  lines: Omit<QuoteLine, "description" | "spec_response">[];
+  edit_version: number | null;
+};
+export type Issue = { code: string; message: string };
+export type Extraction = {
+  id: string;
+  attachment_id: string;
+  filename: string;
+  status: string;
+  normalized: {
+    header: { valid_until: string | null; delivery_days: number | null; warranty_months: number | null; payment_terms: string | null; freight: string | null };
+    lines: { rfq_line_no: number | null; description: string; quantity: string | null; unit_code: string | null; unit_price: string | null; discount_pct: string; tax_rate: string }[];
+  } | null;
+  issues: Issue[];
+  error: string | null;
+};
+export type PortalClarification = { id: string; question: string; asked_at: string; answer: string | null; answered_at: string | null; mine: boolean };
+export type BuyerClarification = {
+  id: string;
+  supplier_id: string;
+  supplier_name: string;
+  question: string;
+  asked_at: string;
+  answer: string | null;
+  answered_at: string | null;
+  share_with_all: boolean;
+};
+export type ReviewVersion = {
+  version_no: number;
+  valid_until: string | null;
+  delivery_days: number | null;
+  warranty_months: number | null;
+  payment_terms: string | null;
+  freight: string;
+  notes: string | null;
+  subtotal: string;
+  tax_total: string;
+  grand_total: string;
+  submitted_at: string;
+  lines: QuoteLine[];
+  attachments: { id: string; filename: string; content_type: string; size_bytes: number; url: string | null }[];
+};
+export type QuoteReview = {
+  sealed: boolean;
+  submitted_count: number;
+  quotes: {
+    quote_id: string;
+    supplier_id: string;
+    supplier_name: string;
+    latest: ReviewVersion;
+    history: { version_no: number; submitted_at: string; grand_total: string }[];
+  }[];
 };
 
 export type PortalMe = { email: string; full_name: string; supplier_name: string; buyer_name: string };
@@ -288,4 +390,23 @@ export const portalApi = {
   rfq: (id: string) => request<PortalRfq>("GET", `/portal/rfqs/${id}`),
   fileLink: (rfqId: string, attachmentId: string) =>
     request<{ url: string }>("GET", `/portal/rfqs/${rfqId}/attachments/${attachmentId}/file`),
+  decline: (id: string) => request<void>("POST", `/portal/rfqs/${id}/decline`),
+  quote: (id: string) => request<QuoteView>("GET", `/portal/rfqs/${id}/quote`),
+  saveQuote: (id: string, body: QuoteInput) => request<QuoteView>("PUT", `/portal/rfqs/${id}/quote`, body),
+  reviseQuote: (id: string) => request<QuoteView>("POST", `/portal/rfqs/${id}/quote/revise`),
+  submitQuote: (id: string) => request<QuoteView>("POST", `/portal/rfqs/${id}/quote/submit`),
+  uploadQuoteFiles: (id: string, files: File[]) => {
+    const form = new FormData();
+    files.forEach((file) => form.append("files", file));
+    return request<QuoteUpload>("POST", `/portal/rfqs/${id}/quote/attachments`, form);
+  },
+  removeQuoteFile: (id: string, attachmentId: string) => request<void>("DELETE", `/portal/rfqs/${id}/quote/attachments/${attachmentId}`),
+  quoteFileLink: (id: string, attachmentId: string) =>
+    request<{ url: string }>("GET", `/portal/rfqs/${id}/quote/attachments/${attachmentId}/file`),
+  extractions: (id: string) => request<Extraction[]>("GET", `/portal/rfqs/${id}/quote/extractions`),
+  applyExtraction: (id: string, extractionId: string, edit_version: number) =>
+    request<QuoteView>("POST", `/portal/rfqs/${id}/quote/extractions/${extractionId}/apply`, { edit_version }),
+  clarifications: (id: string) => request<PortalClarification[]>("GET", `/portal/rfqs/${id}/clarifications`),
+  ask: (id: string, question: string) => request<PortalClarification>("POST", `/portal/rfqs/${id}/clarifications`, { question }),
 };
+type QuoteUpload = { attachments: { id: string; filename: string }[]; rejected: { filename: string; reason: string }[] };

@@ -26,7 +26,7 @@ from argon2 import PasswordHasher  # noqa: E402
 
 security._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)
 
-TABLES = "rfq_attachments, rfq_events, rfq_supplier_invitations, rfq_lines, rfqs, supplier_sessions, supplier_users, comments, approval_tasks, approval_instances, approval_policies, requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
+TABLES = "quote_extractions, rfq_clarifications, quote_events, quote_attachments, supplier_quote_lines, supplier_quote_versions, supplier_quotes, rfq_attachments, rfq_events, rfq_supplier_invitations, rfq_lines, rfqs, supplier_sessions, supplier_users, comments, approval_tasks, approval_instances, approval_policies, requisition_attachments, purchase_requisition_lines, purchase_requisitions, supplier_categories, supplier_contacts, suppliers, department_members, items, item_categories, units, cost_centres, departments, number_sequences, email_tokens, invoice_items, invoices, extractions, document_pages, processing_jobs, documents, audit_logs, sessions, tenant_users, users, tenants"
 
 
 @pytest.fixture(scope="session")
@@ -124,6 +124,16 @@ def enqueued(monkeypatch):
     return jobs
 
 
+@pytest.fixture(autouse=True)
+def quote_jobs(monkeypatch):
+    """Record quote-reading jobs instead of sending them to a broker."""
+    from app.core import queue
+
+    jobs = []
+    monkeypatch.setattr(queue, "enqueue_quote_extraction", lambda tenant_id, extraction_id, countdown=0: jobs.append((tenant_id, extraction_id)))
+    return jobs
+
+
 @pytest.fixture
 def signed_in(register, login):
     ids = register()
@@ -182,3 +192,98 @@ def team(client, register, login, add_member):
     client.put(f"/api/v1/departments/{dept['id']}/members", json={"user_ids": [people["req"]["user_id"], people["head"]["user_id"]]})
     client.put(f"/api/v1/departments/{other_dept['id']}/members", json={"user_ids": [people["other"]["user_id"]]})
     return {"as": as_user, "people": people, "unit": unit, "item": item, "cost": cost, "dept": dept, "other_dept": other_dept, "tenant": tenant}
+
+
+@pytest.fixture
+def storage_spy(monkeypatch):
+    """Record every object stored and deleted, while still really doing both."""
+    from app.services.storage import Storage
+
+    seen = {"put": [], "delete": []}
+    put, delete = Storage.put, Storage.delete
+
+    def spy_put(self, tenant_id, object_id, *args, **kwargs):
+        key = put(self, tenant_id, object_id, *args, **kwargs)
+        seen["put"].append(key)
+        return key
+
+    def spy_delete(self, tenant_id, key):
+        seen["delete"].append(key)
+        return delete(self, tenant_id, key)
+
+    monkeypatch.setattr(Storage, "put", spy_put)
+    monkeypatch.setattr(Storage, "delete", spy_delete)
+    return seen
+
+
+@pytest.fixture
+def failing_commit(monkeypatch):
+    """Make the next database commit fail, as a lost connection or a constraint would."""
+    from sqlalchemy.orm import Session
+
+    original = Session.commit
+    armed = {"on": False}
+
+    def commit(self):
+        if armed["on"]:
+            armed["on"] = False
+            raise RuntimeError("database went away")
+        return original(self)
+
+    monkeypatch.setattr(Session, "commit", commit)
+    return lambda: armed.update(on=True)
+
+
+@pytest.fixture(scope="session")
+def supplier_engine():
+    engine = create_engine(settings.supplier_database_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def supplier(two_tenants, owner_engine):
+    """One supplier in each organization; returns {'a': (tenant, supplier), 'b': ...}."""
+    made = {}
+    for name, (tenant_id, _user) in two_tenants.items():
+        supplier_id = uuid.uuid4()
+        with owner_engine.begin() as c:
+            c.execute(text("select set_config('app.tenant_id', :t, true)"), {"t": str(tenant_id)})
+            c.execute(text("insert into suppliers (id, tenant_id, name) values (:i, :t, :n)"), {"i": supplier_id, "t": tenant_id, "n": f"Supplier {name}"})
+        made[name] = (tenant_id, supplier_id)
+    return made
+
+
+@pytest.fixture
+def portal(migrated):
+    """Browsers for suppliers: each has its own cookies, apart from the buyer's `client`."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    opened = []
+
+    def make():
+        browser = TestClient(app)
+        browser.__enter__()
+        opened.append(browser)
+        return browser
+
+    yield make
+    for browser in opened:
+        browser.__exit__(None, None, None)
+
+
+@pytest.fixture
+def world(client, team, mailbox, portal):
+    """A published RFQ with two invited suppliers, each signed in to its own portal."""
+    from types import SimpleNamespace
+
+    from helpers import accept, ready, token_for
+
+    rfq, requisition, _ = ready(client, team, suppliers=2)
+    assert client.post(f"/api/v1/rfqs/{rfq['id']}/publish").status_code == 200
+    a, b = portal(), portal()
+    assert accept(a, token_for(mailbox, "s0@x.example")).status_code == 201
+    assert accept(b, token_for(mailbox, "s1@x.example")).status_code == 201
+    return SimpleNamespace(client=client, team=team, rfq=rfq["id"], tenant=team["tenant"], a=a, b=b, mailbox=mailbox)

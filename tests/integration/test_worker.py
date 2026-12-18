@@ -13,9 +13,13 @@ def test_worker_survives_crashes_without_losing_jobs():
     assert conf.task_acks_late and conf.task_reject_on_worker_lost
     assert conf.worker_prefetch_multiplier == 1
     assert conf.task_time_limit < LOCK.total_seconds()
-    assert {"process_document", "sweep_stale_jobs", "send_rfq_reminders", "close_expired_rfqs"} <= set(celery_app.tasks)
+    # A dead worker's job is re-queued once its lock lapses: no longer than the hard time limit plus a minute.
+    assert LOCK.total_seconds() == conf.task_time_limit + 60
+    assert {"process_document", "extract_quote", "sweep_stale_jobs", "sweep_stale_quote_extractions", "send_rfq_reminders", "close_expired_rfqs"} <= set(celery_app.tasks)
     scheduled = {e["task"]: e["schedule"] for e in conf.beat_schedule.values()}
-    assert scheduled == {"sweep_stale_jobs": 300.0, "send_rfq_reminders": 3600.0, "close_expired_rfqs": 300.0}
+    assert scheduled == {
+        "sweep_stale_jobs": 300.0, "sweep_stale_quote_extractions": 300.0, "send_rfq_reminders": 3600.0, "close_expired_rfqs": 300.0,
+    }
 
 
 def test_sweep_requeues_stuck_jobs_only(two_tenants, owner_engine, enqueued):

@@ -9,6 +9,7 @@ from app.core.db import SessionLocal
 from app.core.logging import configure_logging
 from app.core.queue import celery_app
 from app.processing.extractor import OpenAIExtractor
+from app.processing import quote_pipeline
 from app.processing.pipeline import process_job
 from app.services import rfq_mail, rfqs
 from app.services.storage import get_storage
@@ -21,9 +22,10 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
     task_soft_time_limit=540,
-    task_time_limit=600,
+    task_time_limit=queue.TASK_TIME_LIMIT,
     beat_schedule={
         "sweep-stale-jobs": {"task": "sweep_stale_jobs", "schedule": 300.0},
+        "sweep-stale-quote-extractions": {"task": "sweep_stale_quote_extractions", "schedule": 300.0},
         "send-rfq-reminders": {"task": "send_rfq_reminders", "schedule": 3600.0},
         "close-expired-rfqs": {"task": "close_expired_rfqs", "schedule": 300.0},
     },
@@ -39,6 +41,27 @@ def process_document(tenant_id: str, job_id: str) -> None:
         extractor=OpenAIExtractor(settings.openai_api_key, settings.openai_model),
         enqueue=queue.enqueue,
     )
+
+
+@celery_app.task(name="extract_quote", ignore_result=True)
+def extract_quote(tenant_id: str, extraction_id: str) -> None:
+    quote_pipeline.run(
+        uuid.UUID(tenant_id),
+        uuid.UUID(extraction_id),
+        storage=get_storage(),
+        extractor=OpenAIExtractor(settings.openai_api_key, settings.openai_model),
+        enqueue=queue.enqueue_quote_extraction,
+    )
+
+
+@celery_app.task(name="sweep_stale_quote_extractions", ignore_result=True)
+def sweep_stale_quote_extractions() -> int:
+    """Re-queue quote readings whose message was lost or whose worker died."""
+    with SessionLocal() as db:
+        stale = db.execute(text("select tenant_id, extraction_id from stale_quote_extractions()")).all()
+    for tenant_id, extraction_id in stale:
+        queue.enqueue_quote_extraction(tenant_id, extraction_id)
+    return len(stale)
 
 
 @celery_app.task(name="sweep_stale_jobs", ignore_result=True)

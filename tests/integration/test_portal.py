@@ -8,25 +8,9 @@ from sqlalchemy import text
 import samples
 from app.core.db import SessionLocal, set_context
 from app.main import app
-from helpers import draft, invite, ready, seed_rfq, supplier_login
+from helpers import accept, draft, invite, ready, seed_rfq, sign_in, supplier_login, token_for
 
 PASSWORD = "correct horse battery"
-
-
-@pytest.fixture
-def portal(migrated):
-    """Browsers for suppliers: each has its own cookies, apart from the buyer's `client`."""
-    opened = []
-
-    def make():
-        browser = TestClient(app)
-        browser.__enter__()
-        opened.append(browser)
-        return browser
-
-    yield make
-    for browser in opened:
-        browser.__exit__(None, None, None)
 
 
 @pytest.fixture(autouse=True)
@@ -34,19 +18,6 @@ def fresh_throttle():
     from app.services import throttle
 
     throttle.reset()
-
-
-def sign_in(browser, email, password=PASSWORD):
-    return browser.post("/api/v1/portal/login", json={"email": email, "password": password})
-
-
-def token_for(mailbox, address):
-    bodies = [body for to, _, body in mailbox if to == address]
-    return re.search(r"token=([\w-]+)", bodies[0]).group(1)
-
-
-def accept(browser, token, name="Ravi", password=PASSWORD):
-    return browser.post("/api/v1/portal/accept", json={"token": token, "full_name": name, "password": password})
 
 
 def test_suppliers_follow_their_invitation_and_see_only_their_rfqs(client, team, mailbox, portal):

@@ -13,6 +13,7 @@ from decimal import Decimal
 from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import and_, delete, func, or_, select, update
 
+from app.core import queue
 from app.core.db import SessionLocal, set_context
 from app.models.tables import Document, DocumentPage, Extraction, Invoice, InvoiceItem, ProcessingJob
 from app.processing.errors import NotConfigured, PermanentError, TransientError
@@ -23,7 +24,7 @@ from app.processing.text import clean_text, read_pages
 logger = logging.getLogger("docuflow.pipeline")
 
 MAX_ATTEMPTS = 3
-LOCK = timedelta(minutes=15)
+LOCK = timedelta(seconds=queue.TASK_TIME_LIMIT + 60)
 MAX_ITEMS = 500
 UNEXPECTED = "Processing failed unexpectedly."
 ABANDONED = "Processing failed repeatedly."

@@ -36,6 +36,17 @@ def upload(
     jobs: list[uuid.UUID] = []
     rejected: list[dict] = []
     seen: dict[str, str] = {}
+    stored: list[str] = []
+    try:
+        return _store_all(context, storage, incoming, accepted, jobs, rejected, seen, stored)
+    except BaseException:
+        db.rollback()
+        files.discard(storage, tenant_id, stored)  # nothing points at these objects any more
+        raise
+
+
+def _store_all(context, storage, incoming, accepted, jobs, rejected, seen, stored):
+    db, tenant_id = context.db, context.tenant_id
     for raw_name, data in incoming:
         name = files.clean_filename(raw_name)
         try:
@@ -51,6 +62,7 @@ def upload(
         seen[digest] = name
         document_id, job_id = uuid.uuid4(), uuid.uuid4()
         key = storage.put(tenant_id, document_id, data, content_type, extension, datetime.now(timezone.utc))
+        stored.append(key)
         document = Document(
             id=document_id,
             tenant_id=tenant_id,

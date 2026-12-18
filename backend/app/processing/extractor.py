@@ -1,6 +1,6 @@
-"""Ask a model for the invoice fields. It reads text only and has no tools."""
+"""Ask a model for the fields of a document (an invoice, or a supplier quotation). It reads text only and has no tools."""
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import openai
 from pydantic import ValidationError
@@ -24,7 +24,7 @@ UNUSABLE = "The AI could not read this document as an invoice."
 
 @dataclass(frozen=True)
 class Result:
-    data: InvoiceData
+    data: Any  # an instance of the schema asked for
     raw: dict
     model: str
     input_tokens: int | None
@@ -34,7 +34,7 @@ class Result:
 class Extractor(Protocol):
     provider: str
 
-    def extract(self, text: str) -> Result: ...
+    def extract(self, text: str, schema: type = InvoiceData, instructions: str = INSTRUCTIONS, unusable: str = UNUSABLE) -> Result: ...
 
 
 class OpenAIExtractor:
@@ -43,7 +43,7 @@ class OpenAIExtractor:
     def __init__(self, api_key: str, model: str, client=None):
         self.api_key, self.model, self._client = api_key, model, client
 
-    def extract(self, text: str) -> Result:
+    def extract(self, text: str, schema: type = InvoiceData, instructions: str = INSTRUCTIONS, unusable: str = UNUSABLE) -> Result:
         if not self.api_key:
             raise NotConfigured(NO_KEY)
         # Retries are handled by the job, where they are recorded.
@@ -51,9 +51,9 @@ class OpenAIExtractor:
         try:
             response = client.responses.parse(
                 model=self.model,
-                instructions=INSTRUCTIONS,
+                instructions=instructions,
                 input=[{"role": "user", "content": text}],
-                text_format=InvoiceData,
+                text_format=schema,
                 store=False,
                 max_output_tokens=16_000,
             )
@@ -66,10 +66,10 @@ class OpenAIExtractor:
         except (openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError) as error:
             raise NotConfigured(BAD_SETUP) from error
         except (openai.OpenAIError, ValidationError) as error:
-            raise PermanentError(UNUSABLE) from error
+            raise PermanentError(unusable) from error
 
         if response.status != "completed" or response.output_parsed is None:
-            raise PermanentError(UNUSABLE)
+            raise PermanentError(unusable)
         usage = response.usage
         return Result(
             data=response.output_parsed,

@@ -19,6 +19,7 @@ table { width: 100%; border-collapse: collapse; background: #fff; margin: 1rem 0
 th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid #d8dee4; }
 article { background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding: 1rem 1.5rem; }
 article a, article > button { margin-right: 1rem; }
+.quote-lines td input:not([type="checkbox"]) { width: 100%; min-width: 4rem; box-sizing: border-box; }
 dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.75rem; }
 dt { font-size: 0.8rem; color: #5b6673; }
 dd { margin: 0; }

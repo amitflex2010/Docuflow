@@ -9,8 +9,11 @@ from app.services.files import MAX_FILE_BYTES, MAX_FILES
 DEFAULT_LIMIT = 1024 * 1024
 UPLOAD_LIMIT = MAX_FILES * MAX_FILE_BYTES + DEFAULT_LIMIT
 TOO_LARGE = "The request is too large."
-UPLOAD_PATHS = re.compile(r"^/api/v1/(documents|requisitions/[0-9a-f-]{36}/attachments)$")
+UPLOAD_PATHS = re.compile(r"^/api/v1/(documents|(requisitions|rfqs)/[0-9a-f-]{36}/attachments)$")
+# A supplier uploads its quote file with its own kind of session.
+PORTAL_UPLOAD_PATHS = re.compile(r"^/api/v1/portal/rfqs/[0-9a-f-]{36}/quote/attachments$")
 SESSION_COOKIE = b"docuflow_session="
+SUPPLIER_COOKIE = b"docuflow_supplier_session="
 
 
 class BodyLimit:
@@ -22,8 +25,11 @@ class BodyLimit:
             return await self.app(scope, receive, send)
         headers = dict(scope["headers"])
         # Only someone with a session may send a large body; the rest get the small limit.
-        signed_in = SESSION_COOKIE in headers.get(b"cookie", b"")
-        limit = UPLOAD_LIMIT if signed_in and UPLOAD_PATHS.match(scope["path"]) else DEFAULT_LIMIT
+        cookies = headers.get(b"cookie", b"")
+        large = (SESSION_COOKIE in cookies and UPLOAD_PATHS.match(scope["path"])) or (
+            SUPPLIER_COOKIE in cookies and PORTAL_UPLOAD_PATHS.match(scope["path"])
+        )
+        limit = UPLOAD_LIMIT if large else DEFAULT_LIMIT
         declared = headers.get(b"content-length", b"")
         if declared.isdigit() and int(declared) > limit:
             return await JSONResponse({"detail": TOO_LARGE}, status_code=413)(scope, receive, send)
