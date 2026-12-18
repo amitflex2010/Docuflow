@@ -16,12 +16,12 @@ def _already_uploaded(context: TenantContext, digest: str) -> str | None:
     """The name of a live document with this exact content, if this organization has one.
 
     The digest is already in the audit log from each upload, so no new column is needed.
-    A failed document does not count: uploading it again is the natural retry."""
+    A failed or rejected document does not count: uploading it again is the natural retry."""
     return context.db.scalar(
         text(
             "SELECT d.filename FROM audit_logs a JOIN documents d ON d.id = (a.detail->>'document_id')::uuid "
             "AND d.tenant_id = a.tenant_id WHERE a.tenant_id = :t AND a.action = 'document.uploaded' "
-            "AND a.detail->>'sha256' = :h AND d.status <> 'failed' LIMIT 1"
+            "AND a.detail->>'sha256' = :h AND d.status <> 'failed' AND d.review_status <> 'rejected' LIMIT 1"
         ),
         {"t": context.tenant_id, "h": digest},
     )

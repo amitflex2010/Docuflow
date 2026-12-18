@@ -264,8 +264,22 @@ def test_another_organization_cannot_touch_an_invoice_or_borrow_an_order(desk, r
 
 @pytest.mark.parametrize("rates,cost", [(("", ""), None), (("1.00", "4.00"), "0.000029")])
 def test_the_reading_reports_its_cost_only_when_rates_are_set(desk, monkeypatch, rates, cost):
-    monkeypatch.setattr(settings, "openai_input_usd_per_mtok", rates[0])
-    monkeypatch.setattr(settings, "openai_output_usd_per_mtok", rates[1])
+    monkeypatch.setattr(settings, "ai_input_usd_per_mtok", rates[0])
+    monkeypatch.setattr(settings, "ai_output_usd_per_mtok", rates[1])
     reading = read(desk, desk.upload())["reading"]
     assert (reading["model"], reading["prompt_version"], reading["input_tokens"], reading["output_tokens"]) == ("fake-1", "2", 5, 6)
     assert reading["cost_usd"] == cost
+
+
+def test_a_file_rejected_by_mistake_can_be_uploaded_again(desk):
+    data = samples.pdf()
+    send = lambda: desk.client.post(DOCS, files=[("files", ("m.pdf", data, "application/pdf"))])
+    first = send().json()["documents"][0]["id"]
+    tenant_sql(desk.tenant, "update documents set status = 'completed' where id = :d", d=first)
+    assert send().status_code == 422
+    assert reject(desk, first).status_code == 200
+    assert send().status_code == 201
+
+
+def test_an_empty_list_is_just_empty(desk):
+    assert desk.client.get(DOCS).json() == []

@@ -126,7 +126,7 @@ def _checks(context: TenantContext, document: Document) -> list[dict]:
 
 def _cost(extraction: Extraction) -> str | None:
     try:
-        rates = Decimal(settings.openai_input_usd_per_mtok), Decimal(settings.openai_output_usd_per_mtok)
+        rates = Decimal(settings.ai_input_usd_per_mtok), Decimal(settings.ai_output_usd_per_mtok)
     except InvalidOperation:
         return None
     if extraction.input_tokens is None or extraction.output_tokens is None:

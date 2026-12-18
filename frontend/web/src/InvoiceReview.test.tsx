@@ -135,6 +135,7 @@ test("an invoice sent by the supplier keeps its order", async () => {
   await open();
   expect(await screen.findByText(/Sent by the supplier against PO-1/)).toBeTruthy();
   expect(screen.queryByLabelText("Purchase order")).toBeNull();
+  expect(screen.getByText(/the supplier sees the reason/i)).toBeTruthy();
 });
 
 test("without the permission nothing can be changed", async () => {

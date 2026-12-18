@@ -20,8 +20,8 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-6-luna"
     # US dollars per million tokens, to show what each reading cost. Left empty, no cost is shown.
-    openai_input_usd_per_mtok: str = ""
-    openai_output_usd_per_mtok: str = ""
+    ai_input_usd_per_mtok: str = ""
+    ai_output_usd_per_mtok: str = ""
     allowed_origins: Annotated[list[str], NoDecode] = ["http://localhost:5190"]
     cookie_secure: bool = True
     session_hours: int = 12

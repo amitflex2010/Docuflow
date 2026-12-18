@@ -200,6 +200,7 @@ export default function InvoiceReview({ detail, onChanged }: { detail: DocumentD
         <button type="button" disabled={busy || dirty} onClick={reject}>
           Reject
         </button>
+        {fixedOrder && <small> If you reject it, the supplier sees the reason you give.</small>}
         {dirty && <small> Save your changes first.</small>}
       </p>
     </>
