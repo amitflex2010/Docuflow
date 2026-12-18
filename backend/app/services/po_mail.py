@@ -1,15 +1,18 @@
 """Telling a supplier about an order. Runs after the change has been committed; a failure is recorded, not raised."""
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select, text
 
 from app.core.config import settings
 from app.core.db import SessionLocal, set_context
-from app.models.tables import AuditLog, PurchaseOrder, Supplier, Tenant, User
+from app.models.tables import AuditLog, PurchaseOrder, RfqInvitation, Supplier, Tenant, User
 from app.services import email, rfq_mail
 
 log = logging.getLogger("docuflow.po_mail")
 SENT, FAILED = "order.email_sent", "order.email_failed"
+REMINDER_AFTER = timedelta(days=2)
 
 
 def order_text(buyer: str, number: str, link: str) -> tuple[str, str]:
@@ -66,3 +69,38 @@ def send_answer(tenant_id: uuid.UUID, order_id: uuid.UUID, decision: str) -> Non
                        f"{supplier} {ANSWERS[decision]} purchase order {order.number}. Sign in to read the answer.\n\n{settings.app_url}")
     except Exception:
         log.exception("the buyer could not be told about a supplier's answer")
+
+
+def reminder_text(buyer: str, number: str, link: str) -> tuple[str, str]:
+    return (
+        f"Reminder: {buyer} is waiting for your answer on {number}",
+        f"{buyer} sent you purchase order {number} and has not had your answer. Sign in to the portal to answer.\n\n{link}",
+    )
+
+
+def send_reminders(after: timedelta = REMINDER_AFTER) -> int:
+    """One reminder for each sent version the supplier has not answered. Returns how many were attempted."""
+    with SessionLocal() as db:
+        due = db.execute(text("select tenant_id, order_id from po_due_reminders(:a)"), {"a": after}).all()
+    attempted = 0
+    for tenant_id, order_id in due:
+        try:
+            with SessionLocal() as db:
+                set_context(db, tenant_id=tenant_id)
+                # Claimed first, so two sweeps at once cannot send twice. A failed send is logged, not retried.
+                claimed = db.execute(
+                    text("UPDATE purchase_orders SET reminded_at = now() WHERE id = :i AND reminded_at IS NULL AND status = 'sent' "
+                         "RETURNING number, rfq_id, supplier_id"),
+                    {"i": order_id},
+                ).first()
+                if claimed is None:
+                    continue
+                to = db.scalar(select(RfqInvitation.contact_email).where(
+                    RfqInvitation.tenant_id == tenant_id, RfqInvitation.rfq_id == claimed.rfq_id,
+                    RfqInvitation.supplier_id == claimed.supplier_id))
+                db.commit()
+            attempted += 1
+            send(tenant_id, {"order_id": order_id, "number": claimed.number, "supplier_id": claimed.supplier_id, "to": to}, reminder_text)
+        except Exception:
+            log.exception("a purchase order reminder could not be prepared")
+    return attempted

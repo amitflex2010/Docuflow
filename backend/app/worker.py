@@ -11,7 +11,7 @@ from app.core.queue import celery_app
 from app.processing.extractor import OpenAIExtractor
 from app.processing import explain, quote_pipeline
 from app.processing.pipeline import process_job
-from app.services import rfq_mail, rfqs
+from app.services import po_mail, rfq_mail, rfqs
 from app.services.storage import get_storage
 
 configure_logging()
@@ -28,6 +28,7 @@ celery_app.conf.update(
         "sweep-stale-quote-extractions": {"task": "sweep_stale_quote_extractions", "schedule": 300.0},
         "send-rfq-reminders": {"task": "send_rfq_reminders", "schedule": 3600.0},
         "close-expired-rfqs": {"task": "close_expired_rfqs", "schedule": 300.0},
+        "send-order-reminders": {"task": "send_order_reminders", "schedule": 3600.0},
     },
 )
 
@@ -92,3 +93,8 @@ def send_rfq_reminders() -> int:
 @celery_app.task(name="close_expired_rfqs", ignore_result=True)
 def close_expired_rfqs() -> int:
     return rfqs.close_expired()
+
+
+@celery_app.task(name="send_order_reminders", ignore_result=True)
+def send_order_reminders() -> int:
+    return po_mail.send_reminders()

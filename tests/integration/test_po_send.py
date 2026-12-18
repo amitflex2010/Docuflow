@@ -1,5 +1,5 @@
 """Sending an approved order: the PDF, the frozen version, and who can see it in the portal."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pypdfium2
@@ -166,3 +166,48 @@ def test_an_unsent_version_has_no_pdf(world):
     change(world, made, dearer)
     world.team["as"]("buyer")
     assert world.client.get(f"/api/v1/purchase-orders/{made['id']}/pdf?version=1").status_code == 404
+
+
+def reminders(world, after=timedelta(0)):
+    from app.services import po_mail
+
+    world.mailbox.clear()
+    count = po_mail.send_reminders(after)
+    assert count == len(world.mailbox)
+    return [(to, subject) for to, subject, _ in world.mailbox]
+
+
+def test_an_unanswered_order_is_reminded_once(world):
+    first, second, _, _ = approved(world)
+    assert reminders(world) == []  # approved, not sent
+    send(world, first)
+    assert reminders(world, timedelta(days=2)) == []  # sent just now
+    [(to, subject)] = reminders(world)
+    assert to == "s0@x.example" and subject.startswith("Reminder") and first["number"] in subject
+    assert reminders(world) == []
+    from app.services import po_mail
+    assert po_mail.send_reminders() == 0
+
+
+def test_answered_cancelled_and_revised_orders_are_not_reminded(world):
+    first, second, _, _ = approved(world)
+    send(world, first)
+    send(world, second)
+    assert world.a.post(f"/api/v1/portal/orders/{first['id']}/acknowledge", json={"version_no": 1, "decision": "accepted"}).status_code == 200
+    world.team["as"]("buyer")
+    assert world.client.post(f"/api/v1/purchase-orders/{second['id']}/revisions", json={"reason": "Change"}).status_code == 200
+    assert reminders(world) == []
+    world.client.delete(f"/api/v1/purchase-orders/{second['id']}/revisions")
+    assert world.client.post(f"/api/v1/purchase-orders/{second['id']}/cancel", json={"reason": "No"}).status_code == 200
+    assert reminders(world) == []
+
+
+def test_a_new_version_can_be_reminded_again(world):
+    first, _, _, _ = approved(world)
+    send(world, first)
+    assert len(reminders(world)) == 1
+    world.team["as"]("buyer")
+    world.client.post(f"/api/v1/purchase-orders/{first['id']}/revisions", json={"reason": "Change"})
+    assert submit_order(world, first).status_code == 200
+    assert send(world, first).status_code == 200
+    assert len(reminders(world)) == 1

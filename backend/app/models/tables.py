@@ -663,6 +663,7 @@ class PurchaseOrder(Base):
     current_version: Mapped[int] = mapped_column(server_default="1")
     sent_version: Mapped[int | None]
     acknowledged_version: Mapped[int | None]
+    reminded_at: Mapped[datetime | None]
     created_by: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
