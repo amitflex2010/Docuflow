@@ -234,6 +234,23 @@ class MatchException(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class ExceptionNote(Base):
+    """A note, an assignment or an acceptance on a difference, with any evidence. Added to, never edited."""
+
+    __tablename__ = "exception_notes"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    exception_id: Mapped[uuid.UUID]
+    user_id: Mapped[uuid.UUID | None]
+    kind: Mapped[str]
+    note: Mapped[str]
+    filename: Mapped[str | None]
+    content_type: Mapped[str | None]
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    storage_key: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
 class EmailToken(Base):
     """A single-use emailed link (password reset, invitation). Reached only by token."""
 

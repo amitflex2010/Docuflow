@@ -31,6 +31,9 @@ PERMISSIONS = frozenset(
         "receipts.record",
         "receipts.override",
         "inspections.record",
+        "exceptions.read",
+        "exceptions.act",
+        "exceptions.accept",
     }
 )
 
@@ -41,6 +44,7 @@ _PURCHASING = {
     "purchase_orders.read", "purchase_orders.manage", "receipts.read",
 } | _READ_MASTERS
 _REQUESTER = {"requisitions.create"} | _READ_MASTERS
+_EXCEPTIONS = {"exceptions.read", "exceptions.act"}
 
 # Later sprints add permissions to these roles as their features arrive.
 SYSTEM_ROLES: dict[str, set[str]] = {
@@ -48,17 +52,17 @@ SYSTEM_ROLES: dict[str, set[str]] = {
     "admin": set(PERMISSIONS),
     "requester": {"members.read"} | _REQUESTER,
     "department_head": {"members.read", "requisitions.approve", "approvals.read"} | _REQUESTER,
-    "purchase_executive": {"members.read"} | _PURCHASING,
-    "purchase_manager": {"members.read", "requisitions.approve", "approvals.read", "awards.recommend", "awards.approve", "purchase_orders.approve", "receipts.override"} | _PURCHASING,
-    "warehouse_executive": {"members.read", "receipts.read", "receipts.record"} | _READ_MASTERS,
-    "qc_executive": {"members.read", "receipts.read", "inspections.record"} | _READ_MASTERS,
-    "accounts_executive": {"members.read", "purchase_orders.read", "receipts.read"} | _DOCUMENTS | _READ_MASTERS,
-    "accounts_manager": {"members.read", "purchase_orders.read", "receipts.read"} | _DOCUMENTS | _READ_MASTERS,
+    "purchase_executive": {"members.read"} | _PURCHASING | _EXCEPTIONS,
+    "purchase_manager": {"members.read", "requisitions.approve", "approvals.read", "awards.recommend", "awards.approve", "purchase_orders.approve", "receipts.override", "exceptions.accept"} | _PURCHASING | _EXCEPTIONS,
+    "warehouse_executive": {"members.read", "receipts.read", "receipts.record"} | _EXCEPTIONS | _READ_MASTERS,
+    "qc_executive": {"members.read", "receipts.read", "inspections.record"} | _EXCEPTIONS | _READ_MASTERS,
+    "accounts_executive": {"members.read", "purchase_orders.read", "receipts.read"} | _DOCUMENTS | _EXCEPTIONS | _READ_MASTERS,
+    "accounts_manager": {"members.read", "purchase_orders.read", "receipts.read", "exceptions.accept"} | _DOCUMENTS | _EXCEPTIONS | _READ_MASTERS,
     "finance_approver": {"members.read", "documents.read", "rfqs.read", "approvals.read", "awards.approve", "awards.approve_high",
-                         "purchase_orders.read", "purchase_orders.approve"} | _READ_MASTERS,
+                         "purchase_orders.read", "purchase_orders.approve", "exceptions.read"} | _READ_MASTERS,
     "authorized_payer": {"members.read"} | _READ_MASTERS,
     "auditor": {"members.read", "documents.read", "audit.read", "requisitions.read_all", "rfqs.read",
-                "purchase_orders.read", "receipts.read"} | _READ_MASTERS,
+                "purchase_orders.read", "receipts.read", "exceptions.read"} | _READ_MASTERS,
 }
 
 
