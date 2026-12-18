@@ -157,3 +157,15 @@ def test_a_line_that_fits_no_order_line_stays_unpaired():
     lines = {1: line(), 2: line(description="Copper wire 4mm")}
     found = run([item(description="Paint", order_line=None)], lines)
     assert types(found) == ["unpaired_line"] and not found[0]["acceptable"]
+
+
+def test_an_inflated_total_is_flagged_beside_other_differences():
+    dear = item(unit_price=D("90"))  # 9,000 before tax: 10,620 with it
+    assert types(run([dear], total="10620")) == ["rate_variance"]
+    assert types(run([dear], total="20000")) == ["rate_variance", "total_variance"]
+    assert types(run([item(tax_rate=D("28"))], total="10240")) == ["tax_variance"]
+
+
+@pytest.mark.parametrize("over", [{"unit_price": D("90")}, {"tax_rate": D("28")}])
+def test_an_acceptance_of_a_price_or_tax_difference_covers_only_that_quantity(over):
+    assert run([item("10", **over)])[0]["fingerprint"] != run([item("50", **over)])[0]["fingerprint"]

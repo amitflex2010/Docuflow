@@ -141,12 +141,12 @@ def match(invoice: dict, items: list[dict], *, lines: dict, supplier: dict, orde
         if price > (line["price"] * (1 + line["price_pct"] / 100)).quantize(Decimal("0.0001")):
             found.append(_difference("rate_variance", number,
                                      f"Invoice line {number} bills {_money(price)} a unit; the order says {_money(line['price'])}.",
-                                     price, line["price"], line["price_pct"]))
+                                     price, line["price"], line["price_pct"], item["quantity"]))
         if rate is not None and rate != line["tax_rate"]:
             found.append(_difference("tax_variance", number,
                                      f"Invoice line {number} charges {_plain(rate)}% tax; the order says {_plain(line['tax_rate'])}%.",
-                                     rate, line["tax_rate"]))
-        expected += net * (1 + line["tax_rate"] / 100)
+                                     rate, line["tax_rate"], net))
+        expected += net * (1 + (line["tax_rate"] if rate is None else rate) / 100)
 
     quantities, billed_freight = claims(items, pairs)
     for number, quantity in quantities.items():
@@ -175,9 +175,10 @@ def match(invoice: dict, items: list[dict], *, lines: dict, supplier: dict, orde
                                  f"Freight billed comes to {_money(claimed_freight + billed_freight)}; the order allows {_money(freight)}.",
                                  claimed_freight + billed_freight, freight))
     total = invoice.get("total")
-    # Only when nothing else explains it: a wrong price already shows as a wrong price.
-    if not found and comparable and total is not None and total > expected + amount_tolerance:
+    # Against what its own lines bill: a wrong price or tax rate is its own difference, and accepting it must not
+    # let a total that goes further through.
+    if comparable and total is not None and total > expected + amount_tolerance:
         found.append(_difference("total_variance", 0,
-                                 f"The invoice totals {_money(total)}; its lines at the order's tax rates come to {_money(expected)}.",
+                                 f"The invoice totals {_money(total)}; its lines come to {_money(expected)}.",
                                  total, expected.quantize(Decimal("0.01"))))
     return found

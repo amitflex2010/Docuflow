@@ -178,3 +178,8 @@ def test_exceptions_stay_inside_their_organization(goods, register, login):
     assert goods.client.get(QUEUE).json() == []
     assert goods.client.get(f"{QUEUE}/{found['id']}").status_code == 404
     assert tenant_sql(other, "select 1 from exception_notes") == []
+
+
+def test_an_acceptance_belongs_to_one_order(goods):
+    dear(goods)
+    assert one(goods)["fingerprint"].startswith(f"{goods.order['id']}|")

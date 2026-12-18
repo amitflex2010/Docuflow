@@ -179,6 +179,8 @@ def rematch(context: TenantContext, order_id) -> None:
                      duplicates=flagged.get(document.id, []), claimed=dict(claimed), claimed_freight=claimed_freight,
                      freight=freight, amount_tolerance=Decimal(str(policy["amount"])))
         differences = engine.match(values, items, **facts)
+        for found in differences:  # what was accepted on one order is not accepted on another
+            found["fingerprint"] = f"{order_id}|{found['fingerprint']}"
         status = _store(context, document.id, differences)
         document.match_status = "exception" if status == "exception" else "matched"
         pairs = engine.pair(items, lines)
