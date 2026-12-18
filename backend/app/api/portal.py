@@ -9,7 +9,7 @@ from app.core.db import get_db, get_supplier_db, set_supplier_context
 from app.schemas.deliveries import NoticeIn
 from app.schemas import clarifications as cs, portal as s, quotes as qs
 from app.schemas.requisitions import AttachmentUpload, FileLink
-from app.services import clarifications, files, masters, po_mail, po_portal, portal, quote_attachments, quote_extractions, quotes, supplier_accounts as accounts, throttle
+from app.services import clarifications, files, invoice_portal, masters, po_mail, po_portal, portal, quote_attachments, quote_extractions, quotes, supplier_accounts as accounts, throttle
 from app.services.portal import PortalContext
 from app.services.storage import Storage, get_storage
 
@@ -231,6 +231,18 @@ def read_order(order_id: uuid.UUID, context: PortalContext = Depends(portal_cont
 def order_pdf(order_id: uuid.UUID, version: int | None = None, context: PortalContext = Depends(portal_context),
               storage: Storage = Depends(get_storage)):
     return {"url": _found(lambda: po_portal.pdf_url(context, storage, order_id, version))}
+
+
+@router.post("/orders/{order_id}/invoices", status_code=201, response_model=s.PortalOrder)
+def send_invoice(order_id: uuid.UUID, upload: UploadFile = File(..., alias="file"),
+                 context: PortalContext = Depends(portal_context), storage: Storage = Depends(get_storage)):
+    data = upload.file.read(files.MAX_FILE_BYTES + 1)  # one byte over is enough to know it is too large
+    try:
+        return _found(lambda: po_portal.submit_invoice(context, storage, order_id, upload.filename or "", data))
+    except files.Rejected as error:
+        raise HTTPException(422, error.reason)
+    except invoice_portal.Refused as error:
+        raise HTTPException(409, error.message)
 
 
 @router.post("/orders/{order_id}/notices", status_code=201, response_model=s.PortalOrder)

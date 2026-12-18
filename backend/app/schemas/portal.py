@@ -112,10 +112,22 @@ class PortalReceived(BaseModel):
     rejected: Decimal
 
 
+class PortalInvoice(BaseModel):
+    id: uuid.UUID
+    filename: str
+    submitted_at: datetime
+    state: Literal["received", "under_review", "accepted", "rejected"]
+    invoice_number: str | None
+    total: Decimal | None
+    reason: str | None
+
+
 class PortalOrder(PortalOrderItem):
     receipts: list[PortalReceived]
     versions: list[PortalOrderVersion]
     notices: list[NoticeOut]
+    invoices: list[PortalInvoice]
+    can_invoice: bool
 
 
 class OrderAnswer(BaseModel):

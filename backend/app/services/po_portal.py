@@ -6,6 +6,7 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.services import invoice_portal
 from app.services.masters import Missing
 from app.services.portal import PortalContext
 from app.services.quote_math import money
@@ -68,6 +69,7 @@ def _versions(context: PortalContext, order_id: uuid.UUID) -> list[dict]:
 
 def detail(context: PortalContext, order_id: uuid.UUID) -> dict:
     return {**_header(context, order_id), "versions": _versions(context, order_id), "notices": _notices(context, order_id),
+            "invoices": invoice_portal.listed(context, order_id), "can_invoice": invoice_portal.can_invoice(context, order_id),
             "receipts": [dict(row._mapping) for row in context.db.execute(
                 text("SELECT * FROM supplier_order_receipts(:o)"), {"o": order_id})]}
 
@@ -82,6 +84,12 @@ def _notices(context: PortalContext, order_id: uuid.UUID) -> list[dict]:
             "SELECT rfq_line_no, description, unit_code, quantity FROM delivery_notice_lines "
             "WHERE tenant_id = :t AND notice_id = :n ORDER BY rfq_line_no"), {"t": context.tenant_id, "n": notice["id"]})]
     return notices
+
+
+def submit_invoice(context: PortalContext, storage: Storage, order_id: uuid.UUID, filename: str, data: bytes) -> dict:
+    _header(context, order_id)  # 404 unless it is this supplier's sent order
+    invoice_portal.submit(context, storage, order_id, filename, data)
+    return detail(context, order_id)
 
 
 def pdf_url(context: PortalContext, storage: Storage, order_id: uuid.UUID, version_no: int | None) -> str:

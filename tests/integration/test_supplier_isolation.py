@@ -131,6 +131,10 @@ def test_who_may_call_the_definer_functions(owner_engine, migrated):
         assert allowed("docuflow_app", notice) is False
         assert allowed("docuflow_supplier", "supplier_order_receipts(uuid)") is True
         assert allowed("docuflow_app", "supplier_order_receipts(uuid)") is False
+        submit = "submit_invoice(uuid, uuid, uuid, text, text, text, bigint, text, text, boolean, uuid)"
+        for fn in ("supplier_can_invoice(uuid)", submit, "supplier_order_invoices(uuid)"):
+            assert allowed("docuflow_supplier", fn) is True
+            assert allowed("docuflow_app", fn) is False
 
 
 def test_an_invitation_creates_one_account_tied_to_its_supplier(supplier):
