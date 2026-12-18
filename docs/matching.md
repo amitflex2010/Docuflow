@@ -24,7 +24,7 @@ Compare with: the order only, the order and receipts (default), or also inspecti
 
 The "Differences" tab lists what is open. Each can be given to accounts, purchase, warehouse or quality, with notes and evidence files (kept, never edited). Warehouse and quality see only quantity and unit differences given to them: no prices and no invoice file. Notes are visible to everyone who can see the difference, so do not write prices on a quantity difference.
 
-A difference ends by fixing the cause (the invoice, a receipt, an inspection, the order), by rejecting the invoice, or by a manager (owner, admin, accounts manager, purchase manager) accepting it with a reason. An acceptance lapses if the figures it was given for change. A missing or wrong order line, the wrong supplier or the wrong unit cannot be accepted.
+A difference ends by fixing the cause (the invoice, a receipt, an inspection, the order), by rejecting the invoice, or by a manager (owner, admin, accounts manager, purchase manager) accepting it with a reason. An acceptance lapses if the figures it was given for change. A missing or wrong order line, the wrong supplier, the wrong unit or a cancelled order cannot be accepted. An order cannot be cancelled once goods are received, so reject such an invoice.
 
 ## The supplier
 
