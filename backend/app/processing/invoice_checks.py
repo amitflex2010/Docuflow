@@ -43,7 +43,7 @@ def _net(item: dict) -> Decimal | None:
 
 
 def check(invoice: dict | None, items: list[dict], *, order_number: str | None, master_gstin: str | None,
-          duplicates: list[str], today: date) -> list[dict]:
+          duplicates: list[str], today: date, order_cancelled: bool = False) -> list[dict]:
     no_order = _issue("no_order", "Choose the purchase order this invoice is for.", True)
     if invoice is None:
         issues = [_issue("no_invoice", "Nothing has been read from the file. Enter the invoice by hand.", True)]
@@ -106,6 +106,8 @@ def check(invoice: dict | None, items: list[dict], *, order_number: str | None, 
         issues.append(_issue("currency_not_inr", "The invoice is not in rupees."))
     if invoice.get("invoice_date") and invoice["invoice_date"] > today:
         issues.append(_issue("date_in_future", "The invoice date is in the future."))
+    if order_cancelled:
+        issues.append(_issue("order_cancelled", "The order was cancelled."))
     if duplicates:
         issues.append(_issue("possible_duplicate", f"Possibly a duplicate of {', '.join(duplicates[:5])}."))
     return issues

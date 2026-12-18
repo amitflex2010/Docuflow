@@ -105,6 +105,7 @@ def test_what_stops_an_invoice_being_confirmed(over, context, code):
     ({"currency": "USD"}, None, {}, "currency_not_inr"),
     ({"invoice_date": date(2026, 12, 19)}, None, {}, "date_in_future"),
     ({}, None, {"duplicates": ["a.pdf"]}, "possible_duplicate"),
+    ({}, None, {"order_cancelled": True}, "order_cancelled"),
     ({"total": D("3000")}, None, {}, "header_total"),
     ({"cgst": D("450"), "sgst": None}, None, {}, "tax_split"),
     ({"cgst": D("0"), "sgst": D("225"), "igst": D("225")}, None, {}, "tax_split"),

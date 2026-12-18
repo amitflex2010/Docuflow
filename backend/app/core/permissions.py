@@ -10,6 +10,7 @@ PERMISSIONS = frozenset(
         "documents.read",
         "documents.upload",
         "documents.retry",
+        "invoices.review",
         "masters.read",
         "masters.manage",
         "suppliers.read",
@@ -33,7 +34,7 @@ PERMISSIONS = frozenset(
     }
 )
 
-_DOCUMENTS = {"documents.read", "documents.upload", "documents.retry"}
+_DOCUMENTS = {"documents.read", "documents.upload", "documents.retry", "invoices.review"}
 _READ_MASTERS = {"masters.read", "suppliers.read"}
 _PURCHASING = {
     "masters.manage", "suppliers.manage", "requisitions.create", "requisitions.read_all", "rfqs.read", "rfqs.manage",
