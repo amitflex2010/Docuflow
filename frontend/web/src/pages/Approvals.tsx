@@ -56,9 +56,17 @@ function Task({
   return (
     <li>
       {item.object_type === "award" && <small>Supplier award · </small>}
+      {item.object_type === "purchase_order" && <small>Purchase order · </small>}
       <strong>{item.number}</strong> {item.title} · {item.total_estimate}
       {item.needed_by ? ` · needed by ${item.needed_by}` : ""}
       {item.object_type === "award" && item.rfq_id && <AwardDetail rfqId={item.rfq_id} awardId={item.object_id!} />}
+      {item.differences && (
+        <ul>
+          {item.differences.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
       <label>
         Reason
         <input value={reason} onChange={(e) => setReason(e.target.value)} />
