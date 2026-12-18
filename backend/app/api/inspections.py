@@ -6,6 +6,7 @@ from app.api.deps import TenantContext, require
 from app.api.receipts import uploaded
 from app.api.rfqs import guarded
 from app.schemas import receipts as s
+from app.schemas.purchase_orders import ReasonIn
 from app.schemas.requisitions import AttachmentOut, AttachmentUpload, FileLink
 from app.services import approvals, inspections, rfqs
 from app.services import receipt_attachments as attachments
@@ -27,6 +28,11 @@ def create(body: s.InspectionIn, context: TenantContext = Depends(can_inspect)):
 @router.get("", response_model=list[s.InspectionOut])
 def list_inspections(receipt_id: uuid.UUID, context: TenantContext = Depends(can_read)):
     return guarded(lambda: inspections.list_for(context, receipt_id))
+
+
+@router.post("/{inspection_id}/reverse", response_model=s.InspectionOut)
+def reverse(inspection_id: uuid.UUID, body: ReasonIn, context: TenantContext = Depends(can_inspect)):
+    return guarded(lambda: inspections.reverse(context, inspection_id, body.reason))
 
 
 def _add(context, storage, inspection_id, incoming):

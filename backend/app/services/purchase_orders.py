@@ -47,6 +47,10 @@ POLICY_DEFAULT = {"approve_every_order": False}
 DEFAULT_STEPS = [{"step": 1, "approver": "anyone", "permission": APPROVE, **POLICY_DEFAULT}]
 
 
+class GoodsReceived(Exception):
+    pass
+
+
 def receivable(order: PurchaseOrder) -> bool:
     """May goods be received against it? Only once the supplier has accepted what was last sent."""
     return order.status == "acknowledged"
@@ -272,6 +276,12 @@ def update_draft(context: TenantContext, order_id: uuid.UUID, values: dict) -> d
     old = {line.line_no: line for line in lines_of(context, version.id)}
     if any(line["line_no"] not in old for line in values["lines"]):
         raise rfqs.Invalid("A line cannot be added to an order. It can only hold what was awarded.")
+    if order.sent_version:
+        wanted_by_line = {old[line["line_no"]].rfq_line_no: line["quantity"] for line in values["lines"]}
+        for number, line in balances(context, order).items():
+            if line["received"] and wanted_by_line.get(number, 0) < line["received"]:
+                raise rfqs.Invalid(f"{line['description']}: {_number(line['received'])} has already been received, "
+                                   "so the order cannot ask for less.")
     for key in ("delivery_address", "delivery_terms", "payment_terms", "expected_delivery", "notes", "freight"):
         setattr(version, key, values[key])
     kept = []
@@ -613,6 +623,8 @@ def cancel(context: TenantContext, order_id: uuid.UUID, reason: str) -> tuple[di
     _may(context, order)
     if order.status in ENDED:
         raise rfqs.WrongState
+    if order.receipt_status != "none":
+        raise GoodsReceived
     now = context.db.scalar(select(func.now()))
     for task, instance in _waiting(context, order_id):
         task.status, task.decided_by, task.decided_at, task.reason = "returned", context.user_id, now, "The order was cancelled."
@@ -627,7 +639,8 @@ def cancel(context: TenantContext, order_id: uuid.UUID, reason: str) -> tuple[di
 def close(context: TenantContext, order_id: uuid.UUID, reason: str) -> dict:
     order = find(context, order_id, lock=True)
     _may(context, order)
-    if order.status != "acknowledged":
+    # With goods in, cancelling is not possible, so a revision nobody has accepted must not leave the order stuck.
+    if order.status != "acknowledged" and not (order.receipt_status != "none" and order.status in REVISABLE):
         raise rfqs.WrongState
     order.status = "closed"
     _audit(context, "order.closed", order, reason=reason)

@@ -1,7 +1,7 @@
 """Quality inspections. The order, then the receipt, is locked, so inspections and reversals take turns."""
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.deps import TenantContext
 from app.models.tables import AuditLog, QcInspection, QcLine
@@ -60,3 +60,17 @@ def create(context: TenantContext, values: dict) -> dict:
                             detail={"id": str(inspection.id), "receipt_id": str(receipt.id), "number": receipt.number}))
     context.db.commit()
     return view(context, find(context, inspection.id))
+
+
+def reverse(context: TenantContext, inspection_id: uuid.UUID, reason: str) -> dict:
+    receipts.locked(context, find(context, inspection_id).receipt_id)
+    inspection = find(context, inspection_id)
+    context.db.refresh(inspection)  # someone may have reversed it while we waited for the lock
+    if inspection.status != "posted":
+        raise rfqs.WrongState
+    now = context.db.scalar(select(func.now()))
+    inspection.status, inspection.reversed_by, inspection.reversed_at, inspection.reversal_reason = "reversed", context.user_id, now, reason
+    context.db.add(AuditLog(tenant_id=context.tenant_id, user_id=context.user_id, action="inspection.reversed",
+                            detail={"id": str(inspection.id), "receipt_id": str(inspection.receipt_id), "reason": reason}))
+    context.db.commit()
+    return view(context, find(context, inspection_id))

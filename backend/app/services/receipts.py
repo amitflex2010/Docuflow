@@ -175,3 +175,18 @@ def post(context: TenantContext, receipt_id: uuid.UUID, override_reason: str | N
     _audit(context, "receipt.posted", receipt, **({"override_reason": override_reason} if over else {}))
     context.db.commit()
     return view(context, receipt.id)
+
+
+def reverse(context: TenantContext, receipt_id: uuid.UUID, reason: str) -> dict:
+    """Take a posted receipt out of the balances. Its inspections have to be reversed first."""
+    order, receipt = locked(context, receipt_id)
+    inspected = context.db.scalar(select(func.count()).select_from(QcInspection).where(
+        QcInspection.tenant_id == context.tenant_id, QcInspection.receipt_id == receipt.id, QcInspection.status == "posted"))
+    if receipt.status != "posted" or inspected:
+        raise rfqs.WrongState
+    now = context.db.scalar(select(func.now()))
+    receipt.status, receipt.reversed_by, receipt.reversed_at, receipt.reversal_reason = "reversed", context.user_id, now, reason
+    orders.refresh_receipt_status(context, order)
+    _audit(context, "receipt.reversed", receipt, reason=reason)
+    context.db.commit()
+    return view(context, receipt.id)

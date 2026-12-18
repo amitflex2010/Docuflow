@@ -79,6 +79,8 @@ def pdf(order_id: uuid.UUID, version: int | None = None, context: TenantContext 
 def permitted(call):
     try:
         return guarded(call)
+    except orders.GoodsReceived:
+        raise HTTPException(409, "Goods have been received against this order. Close it instead.")
     except approvals.Forbidden:
         raise HTTPException(403, "Ending an order that was sent needs someone who can approve orders.")
 

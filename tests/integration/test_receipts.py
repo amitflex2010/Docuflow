@@ -218,3 +218,129 @@ def test_attachments_stay_inside_their_organization(world, register, login):
     register("other@elsewhere.com", organization="Elsewhere")
     login("other@elsewhere.com")
     assert world.client.get(f"/api/v1/receipts/{made['id']}/attachments").status_code == 404
+
+
+def reverse(world, receipt, who="other", reason="Counted the wrong pallet."):
+    world.team["as"](who)
+    return world.client.post(f"/api/v1/receipts/{receipt['id']}/reverse", json={"reason": reason})
+
+
+def act(world, view, what, who="owner", **body):
+    world.team["as"](who)
+    return world.client.post(f"/api/v1/purchase-orders/{view['id']}/{what}", json={"reason": "Changed plans.", **body})
+
+
+def test_reversing_a_receipt_restores_the_balance(world):
+    view, line, _ = warehouse(world)
+    done = received(world, view, 60)
+    assert reverse(world, done, reason=" ").status_code == 422
+    undone = reverse(world, done)
+    assert undone.status_code == 200, undone.text
+    assert (undone.json()["status"], undone.json()["reversal_reason"]) == ("reversed", "Counted the wrong pallet.")
+    assert balance(world, view) == ("none", 0.0, float(line["quantity"]))
+    assert reverse(world, done).status_code == 409
+
+
+def test_a_receipt_with_an_inspection_cannot_be_reversed(world):
+    from test_inspections import inspect, state
+
+    view, _, _ = warehouse(world)
+    done = received(world, view, 60)
+    set_roles(world, "head", "qc_executive")
+    made = inspect(world, done, 20, 15, 5, reason="Cracked").json()
+    assert reverse(world, done).status_code == 409
+    world.team["as"]("head")
+    path = f"/api/v1/inspections/{made['id']}/reverse"
+    undone = world.client.post(path, json={"reason": "Wrong drawing used."})
+    assert undone.status_code == 200 and undone.json()["status"] == "reversed"
+    assert world.client.post(path, json={"reason": "again"}).status_code == 409
+    assert state(world, done) == ("awaiting", 0, 0, 60)
+    world.team["as"]("buyer")
+    [line] = world.client.get(f"/api/v1/purchase-orders/{view['id']}").json()["balances"]
+    assert (float(line["accepted"]), float(line["rejected"])) == (0, 0)
+    assert reverse(world, done).status_code == 200
+
+
+def test_an_inspection_and_a_reversal_of_one_receipt_at_once(world):
+    view, _, _ = warehouse(world)
+    done = received(world, view, 60)
+    set_roles(world, "head", "owner")
+    world.team["as"]("head")
+    row = {"rfq_line_no": done["lines"][0]["rfq_line_no"], "inspected": "60", "accepted": "60", "rejected": "0", "pending": "0"}
+    calls = [lambda: world.client.post("/api/v1/inspections", json={"receipt_id": done["id"], "lines": [row]}),
+             lambda: world.client.post(f"/api/v1/receipts/{done['id']}/reverse", json={"reason": "x"})]
+    codes = []
+    threads = [threading.Thread(target=lambda c=c: codes.append(c().status_code)) for c in calls]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(codes) in ([200, 409], [201, 409]), codes
+
+
+def test_an_order_with_goods_cannot_be_cancelled_only_closed(world):
+    view, _, _ = warehouse(world)
+    received(world, view, 60)
+    refused = act(world, view, "cancel")
+    assert refused.status_code == 409 and "close" in refused.json()["detail"].lower()
+    assert act(world, view, "close").json()["status"] == "closed"
+
+
+def test_a_part_received_order_can_be_closed_while_a_new_version_is_unanswered(world):
+    view, _, _ = warehouse(world)
+    received(world, view, 60)
+    resend(world, view)
+    assert act(world, view, "close").json()["status"] == "closed"
+
+
+def resend(world, view):
+    """A revision that changes only a note, so it needs no approval, sent to the supplier."""
+    from test_purchase_orders import draft_of
+
+    opened = act(world, view, "revisions", who="buyer").json()
+    changed = world.client.put(f"/api/v1/purchase-orders/{view['id']}/draft", json=draft_of(opened, notes="Deliver before noon."))
+    assert changed.status_code == 200, changed.text
+    assert world.client.post(f"/api/v1/purchase-orders/{view['id']}/submit").json()["status"] == "approved"
+    assert world.client.post(f"/api/v1/purchase-orders/{view['id']}/send").status_code == 200
+
+
+def test_a_revision_cannot_go_below_what_arrived_or_drop_the_line(world):
+    from test_po_response import answer
+    from test_po_approval import submit_order
+    from test_po_send import send
+    from test_purchase_orders import awarded, create, draft_of, order
+
+    _, _, award = awarded(world, split=False)
+    [first] = create(world, award).json()
+    assert submit_order(world, first).status_code == 200
+    send(world, first)
+    answer(world.a, first)
+    set_roles(world, "other", "warehouse_executive")
+    world.team["as"]("buyer")
+    view = order(world, first["id"]).json()
+    received(world, view, 60)
+    opened = act(world, view, "revisions", who="buyer").json()
+    path = f"/api/v1/purchase-orders/{view['id']}/draft"
+    first_line, second_line = draft_of(opened)["lines"]
+    low = world.client.put(path, json=draft_of(opened, lines=[{**first_line, "quantity": "59"}, second_line]))
+    assert low.status_code == 422 and "received" in low.json()["detail"]
+    assert world.client.put(path, json=draft_of(opened, lines=[second_line])).status_code == 422
+    assert world.client.put(path, json=draft_of(opened, lines=[{**first_line, "quantity": "60"}, second_line])).status_code == 200
+
+
+def test_balances_carry_to_the_accepted_revision(world):
+    from test_po_response import answer
+
+    view, line, _ = warehouse(world)
+    received(world, view, 60)
+    resend(world, view)
+    assert answer(world.a, view, version=2).status_code == 200
+    assert balance(world, view) == ("partial", 60.0, float(line["quantity"]) - 60)
+
+
+def test_nothing_is_received_while_a_revision_is_open(world):
+    view, _, _ = warehouse(world)
+    made = draft(world, view, 10).json()
+    act(world, view, "revisions", who="buyer")
+    assert post(world, made).status_code == 409
+    assert draft(world, view, 1).status_code == 409
