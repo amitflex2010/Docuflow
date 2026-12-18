@@ -665,6 +665,7 @@ class PurchaseOrder(Base):
     acknowledged_version: Mapped[int | None]
     reminded_at: Mapped[datetime | None]
     receipt_status: Mapped[str] = mapped_column(server_default="none")
+    overdue_alerted_at: Mapped[datetime | None]
     created_by: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -764,6 +765,7 @@ class GoodsReceipt(Base):
     reversed_by: Mapped[uuid.UUID | None]
     reversed_at: Mapped[datetime | None]
     reversal_reason: Mapped[str | None]
+    qc_alerted_at: Mapped[datetime | None]
 
 
 class GoodsReceiptLine(Base):

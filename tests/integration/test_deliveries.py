@@ -1,4 +1,6 @@
 """What is expected and when: the buyer's schedule and the supplier's dispatch notices."""
+from datetime import datetime, timedelta, timezone
+
 from test_po_response import answer, sent
 from test_po_send import approved
 from test_purchase_orders import order
@@ -109,3 +111,63 @@ def test_another_supplier_cannot_notify_or_read(world):
     assert notify(world.a, view).status_code == 201
     assert notify(world.b, view).status_code == 404
     assert world.b.get(f"/api/v1/portal/orders/{view['id']}").status_code == 404
+
+
+def alerts(world, later=timedelta(0), hold_after=timedelta(days=2)):
+    from app.services import po_mail
+
+    world.mailbox.clear()
+    count = po_mail.send_delivery_alerts(datetime.now(timezone.utc) + later, hold_after)
+    assert count == len(world.mailbox)
+    return [(to, subject, body) for to, subject, body in world.mailbox]
+
+
+def due(world, view, day, quantity="5"):
+    world.team["as"]("buyer")
+    rows = [{"rfq_line_no": line_of(view)["rfq_line_no"], "due_date": day, "quantity": quantity}]
+    assert world.client.put(SCHEDULE.format(view["id"]), json={"rows": rows}).status_code == 200
+
+
+def test_an_overdue_order_is_reported_once(world):
+    view, _ = accepted(world)
+    due(world, view, "2020-01-01")
+    [(to, subject, body)] = alerts(world)
+    assert to == "buyer@x.com" and view["number"] in subject and "overdue" in subject.lower()
+    assert "INR" not in body
+    assert alerts(world) == []
+
+
+def test_without_a_schedule_the_expected_date_counts(world):
+    view, _ = accepted(world)
+    assert alerts(world) == []
+    assert len(alerts(world, later=timedelta(days=60))) == 1
+
+
+def test_a_received_or_future_delivery_is_not_reported(world):
+    from test_awards import set_roles
+    from test_receipts import received
+
+    view, _ = accepted(world)
+    due(world, view, "2099-01-01")
+    assert alerts(world) == []
+    due(world, view, "2020-01-01", "5")
+    set_roles(world, "other", "warehouse_executive")
+    received(world, view, 5)
+    assert alerts(world) == []
+
+
+def test_goods_waiting_for_quality_are_reported_once(world):
+    from test_awards import set_roles
+    from test_inspections import inspect
+    from test_receipts import received
+
+    view, _ = accepted(world)
+    set_roles(world, "other", "warehouse_executive")
+    set_roles(world, "head", "qc_executive")
+    first = received(world, view, 10)
+    second = received(world, view, 10)
+    inspect(world, first, 10, 10)
+    assert alerts(world) == []  # posted just now
+    [(to, subject, _)] = alerts(world, hold_after=timedelta(0))
+    assert to == "buyer@x.com" and second["number"] in subject
+    assert alerts(world, hold_after=timedelta(0)) == []

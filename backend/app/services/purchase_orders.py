@@ -510,7 +510,7 @@ def _send(context: TenantContext, storage: Storage, order_id: uuid.UUID, stored:
         context.db.flush()
     version.status, version.sent_at, version.pdf_storage_key = "sent", now, key
     order.status, order.sent_version, order.acknowledged_version = "sent", version.version_no, None
-    order.reminded_at = None
+    order.reminded_at = order.overdue_alerted_at = None
     refresh_receipt_status(context, order)
     delivery = delivery_for(context, order)
     _audit(context, "order.sent", order, version=version.version_no)

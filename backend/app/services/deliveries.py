@@ -48,6 +48,7 @@ def replace_schedule(context: TenantContext, order_id: uuid.UUID, rows: list[dic
         raise rfqs.Invalid("The schedule asks for more than was ordered.")
     context.db.execute(delete(PoDeliverySchedule).where(
         PoDeliverySchedule.tenant_id == context.tenant_id, PoDeliverySchedule.order_id == order.id))
+    order.overdue_alerted_at = None  # new dates: late against these is worth saying again
     context.db.add_all(PoDeliverySchedule(tenant_id=context.tenant_id, order_id=order.id, **row) for row in rows)
     context.db.add(AuditLog(tenant_id=context.tenant_id, user_id=context.user_id, action="order.schedule_changed",
                             detail={"id": str(order.id), "number": order.number, "rows": len(rows)}))
