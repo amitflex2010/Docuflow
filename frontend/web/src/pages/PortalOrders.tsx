@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { portalApi, type PortalOrder, type PortalOrderItem } from "../services/api";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { portalApi, type NoticeInput, type PortalOrder, type PortalOrderItem } from "../services/api";
 import { VersionView } from "./PurchaseOrders";
 
 const STATE: Record<string, string> = {
@@ -116,6 +116,38 @@ export function PortalOrderDetail({ id, onBack }: { id: string; onBack: () => vo
               </button>
             </div>
           )}
+          {order.receipts?.length > 0 && (
+            <>
+              <h3>What the buyer has received</h3>
+              <ul>
+                {order.receipts.map((r) => (
+                  <li key={r.rfq_line_no}>
+                    {r.description}: received {Number(r.received)} {r.unit_code ?? ""}, rejected {Number(r.rejected)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {order.notices?.length > 0 && <h3>Your dispatch notices</h3>}
+          {(order.notices ?? []).map((n) => (
+            <p key={n.id}>
+              {n.challan_number}: {n.lines.map((l) => `${Number(l.quantity)} ${l.unit_code ?? ""} ${l.description}`).join(", ")}
+            </p>
+          ))}
+          {order.status === "acknowledged" && (
+            <Dispatch
+              key={order.notices?.length ?? 0}
+              lines={sent.lines}
+              onSend={async (body) => {
+                setError("");
+                try {
+                  setOrder(await portalApi.notify(id, body));
+                } catch (problem) {
+                  setError((problem as Error).message);
+                }
+              }}
+            />
+          )}
           <h3>Documents</h3>
           <ul>
             {order.versions.map((v) => (
@@ -130,5 +162,58 @@ export function PortalOrderDetail({ id, onBack }: { id: string; onBack: () => vo
         </>
       )}
     </section>
+  );
+}
+
+function Dispatch({ lines, onSend }: { lines: { line_no: number; description: string }[]; onSend: (body: NoticeInput) => Promise<void> }) {
+  const [head, setHead] = useState({ challan_number: "", dispatched_on: "", expected_on: "", transporter: "", notes: "" });
+  const [quantity, setQuantity] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState(false);
+  const set = (key: keyof typeof head) => (e: { target: { value: string } }) => setHead({ ...head, [key]: e.target.value });
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true); // one click is one notice
+    await onSend({
+      challan_number: head.challan_number, dispatched_on: head.dispatched_on, expected_on: head.expected_on || null,
+      transporter: head.transporter || null, notes: head.notes || null,
+      lines: lines.filter((l) => Number(quantity[l.line_no]) > 0).map((l) => ({ line_no: l.line_no, quantity: quantity[l.line_no] })),
+    });
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <h3>Tell the buyer goods are on the way</h3>
+      <label>
+        Challan number
+        <input value={head.challan_number} maxLength={100} required onChange={set("challan_number")} />
+      </label>
+      <label>
+        Dispatched on
+        <input type="date" value={head.dispatched_on} required onChange={set("dispatched_on")} />
+      </label>
+      <label>
+        Expected to arrive
+        <input type="date" value={head.expected_on} min={head.dispatched_on} onChange={set("expected_on")} />
+      </label>
+      <label>
+        Transporter
+        <input value={head.transporter} maxLength={1000} onChange={set("transporter")} />
+      </label>
+      <label>
+        Note
+        <input value={head.notes} maxLength={1000} onChange={set("notes")} />
+      </label>
+      {lines.map((l) => (
+        <label key={l.line_no}>
+          Sending of {l.description}
+          <input type="number" min={0} step="any" value={quantity[l.line_no] ?? ""} onChange={(e) => setQuantity({ ...quantity, [l.line_no]: e.target.value })} />
+        </label>
+      ))}
+      <button type="submit" disabled={busy}>
+        Send dispatch notice
+      </button>
+    </form>
   );
 }

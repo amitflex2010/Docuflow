@@ -4,6 +4,7 @@ import Documents from "./Documents";
 import Approvals from "./Approvals";
 import Masters from "./Masters";
 import PurchaseOrders from "./PurchaseOrders";
+import Receipts from "./Receipts";
 import Requisitions from "./Requisitions";
 import Rfqs from "./Rfqs";
 import Settings from "./Settings";
@@ -20,6 +21,7 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
     ...(can("requisitions.create") || can("requisitions.read_all") ? [["requisitions", "Requisitions"] as [string, string]] : []),
     ...(can("rfqs.read") ? [["rfqs", "RFQs"] as [string, string]] : []),
     ...(can("purchase_orders.read") ? [["orders", "Orders"] as [string, string]] : []),
+    ...(can("receipts.read") ? [["receiving", "Receiving"] as [string, string]] : []),
     ...(can("approvals.read") ? [["approvals", "Approvals"] as [string, string]] : []),
     ...(can("masters.read") ? [["masters", "Masters"] as [string, string]] : []),
     ...(can("members.read") ? [["settings", "Settings"] as [string, string]] : []),
@@ -94,6 +96,7 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
             )}
             {view === "rfqs" && <Rfqs key={`${active.id}:${fresh?.id ?? ""}`} canManage={can("rfqs.manage")} canRecommend={can("awards.recommend")} start={fresh} onOrders={can("purchase_orders.manage") ? () => setView("orders") : undefined} />}
             {view === "orders" && <PurchaseOrders key={active.id} permissions={me.permissions} />}
+            {view === "receiving" && <Receipts key={active.id} permissions={me.permissions} />}
             {view === "approvals" && <Approvals key={active.id} />}
             {view === "masters" && <Masters key={active.id} canManage={can("masters.manage")} />}
             {view === "settings" && <Settings key={active.id} permissions={me.permissions} />}
