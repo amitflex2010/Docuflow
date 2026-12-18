@@ -89,7 +89,7 @@ export type Review = {
   source: "internal" | "portal";
 };
 export type Match = {
-  status: "matched" | "exception" | null;
+  status: "matched" | "approved" | "exception" | null;
   matched_at: string | null;
   explanation: { status: string; statements: { text: string; cites: string[] }[]; error: string | null } | null;
   order_lines: { line_no: number; description: string; unit: string | null; quantity: string; price: string }[];

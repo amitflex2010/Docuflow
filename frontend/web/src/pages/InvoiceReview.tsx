@@ -277,7 +277,7 @@ export function MatchPanel({ detail, onChanged, canAct = false }: { detail: Docu
       <h3>Match against {detail.review.order_number}</h3>
       {error && <p role="alert">{error}</p>}
       <p>
-        <strong>{match.status === "matched" ? "Matched" : "Has differences"}</strong>
+        <strong>{match.status === "exception" ? "Has differences" : match.status === "approved" ? "Matched, with accepted differences" : "Matched"}</strong>
         {match.matched_at && <small> as of {new Date(match.matched_at).toLocaleString()}</small>}
       </p>
       <ul>

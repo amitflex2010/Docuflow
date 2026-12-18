@@ -149,3 +149,11 @@ test("an admin edits the matching policy", async () => {
   }));
   expect(await within(form).findByRole("status")).toBeTruthy();
 });
+
+test("an invoice matched with an accepted difference does not read as differing", async () => {
+  const approved = { ...detail, match: { ...match, status: "approved",
+    exceptions: [{ ...match.exceptions[0], status: "accepted", decided_note: "Agreed." }] } };
+  await openDocument({ "GET /api/v1/documents/d1": ok(approved) });
+  expect(screen.getByText("Matched, with accepted differences")).toBeTruthy();
+  expect(screen.queryByText("Has differences")).toBeNull();
+});
