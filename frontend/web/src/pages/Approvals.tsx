@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { procurement, type InboxItem } from "../services/api";
+import { procurement, rfqApi, type Award, type InboxItem } from "../services/api";
+import RfqComparison, { AwardSummary } from "./RfqComparison";
 
 export default function Approvals() {
   const [items, setItems] = useState<InboxItem[] | null>(null);
@@ -54,8 +55,10 @@ function Task({
   const [reason, setReason] = useState("");
   return (
     <li>
+      {item.object_type === "award" && <small>Supplier award · </small>}
       <strong>{item.number}</strong> {item.title} · {item.total_estimate}
       {item.needed_by ? ` · needed by ${item.needed_by}` : ""}
+      {item.object_type === "award" && item.rfq_id && <AwardDetail rfqId={item.rfq_id} awardId={item.object_id!} />}
       <label>
         Reason
         <input value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -70,5 +73,28 @@ function Task({
         Reject
       </button>
     </li>
+  );
+}
+
+// An approver decides on the lines, the reasons and, if wanted, the whole comparison behind them.
+function AwardDetail({ rfqId, awardId }: { rfqId: string; awardId: string }) {
+  const [award, setAward] = useState<Award | null>(null);
+  const [comparing, setComparing] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    rfqApi.awards(rfqId).then(
+      (all) => setAward(all.find((a) => a.id === awardId) ?? all[0] ?? null),
+      (problem) => setError((problem as Error).message),
+    );
+  }, [rfqId, awardId]);
+  return (
+    <div>
+      {error && <p role="alert">{error}</p>}
+      {award && <AwardSummary award={award} />}
+      <button type="button" className="link" onClick={() => setComparing(!comparing)}>
+        {comparing ? "Hide the comparison" : "Show the comparison"}
+      </button>
+      {comparing && <RfqComparison rfq={{ id: rfqId, status: "evaluation" }} />}
+    </div>
   );
 }

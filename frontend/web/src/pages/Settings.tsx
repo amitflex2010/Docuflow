@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { access, procurement, ROLES, type Member, type OrgSettings } from "../services/api";
+import { access, awardSettings, procurement, ROLES, type AwardPolicy, type Criterion, type Member, type OrgSettings } from "../services/api";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -38,6 +38,8 @@ export default function Settings({ permissions }: { permissions: string[] }) {
       </ul>
       {canInvite && <InviteForm />}
       {details && <Details initial={details} canEdit={canEdit} />}
+      {canEdit && <Scoring />}
+      {canEdit && <AwardApproval />}
     </section>
   );
 }
@@ -200,5 +202,133 @@ function MemberRow({
         </>
       )}
     </li>
+  );
+}
+
+type CriterionRow = { name: string; kind: Criterion["kind"]; weight: string };
+
+function Scoring() {
+  const [rows, setRows] = useState<CriterionRow[] | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    awardSettings.criteria().then(
+      (found) => setRows(found.map((c) => ({ name: c.name, kind: c.kind, weight: String(c.weight) }))),
+      (problem) => setError((problem as Error).message),
+    );
+  }, []);
+  const change = (index: number, patch: Partial<CriterionRow>) =>
+    setRows(rows!.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setMessage("");
+    setError("");
+    try {
+      await awardSettings.saveCriteria(rows!.map((r) => ({ name: r.name, kind: r.kind, weight: Number(r.weight) })));
+      setMessage("Saved. Evaluations already started keep their old list.");
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <h3>How quotes are scored</h3>
+      <p>Weights must add up to 100.</p>
+      {rows?.map((row, i) => (
+        <fieldset key={i}>
+          <input aria-label={`Criterion name ${i + 1}`} value={row.name} onChange={(e) => change(i, { name: e.target.value })} required maxLength={80} />
+          <select aria-label={`Kind ${i + 1}`} value={row.kind} onChange={(e) => change(i, { kind: e.target.value as Criterion["kind"] })}>
+            <option value="price">Price</option>
+            <option value="delivery">Delivery</option>
+            <option value="warranty">Warranty</option>
+            <option value="manual">Scored by hand</option>
+          </select>
+          <input aria-label={`Weight ${i + 1}`} type="number" min={1} max={100} value={row.weight} onChange={(e) => change(i, { weight: e.target.value })} required />
+          <button type="button" onClick={() => setRows(rows.filter((_, other) => other !== i))}>
+            Remove
+          </button>
+        </fieldset>
+      ))}
+      <button type="button" onClick={() => setRows([...(rows ?? []), { name: "", kind: "manual", weight: "" }])}>
+        Add criterion
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      <button type="submit">Save criteria</button>
+    </form>
+  );
+}
+
+function AwardApproval() {
+  const [policy, setPolicy] = useState<AwardPolicy | null>(null);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    Promise.all([awardSettings.policy(), awardSettings.categories()]).then(
+      ([p, c]) => {
+        setPolicy(p);
+        setCategories(c);
+      },
+      (problem) => setError((problem as Error).message),
+    );
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setMessage("");
+    setError("");
+    try {
+      setPolicy(await awardSettings.savePolicy(policy!));
+      setMessage("Saved. Awards already waiting keep the old rule.");
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <h3>Award approval</h3>
+      {error && <p role="alert">{error}</p>}
+      {policy && (
+        <>
+          <p>A second person approves every award. A high value one needs an owner, admin or finance approver.</p>
+          <label>
+            High value above (INR)
+            <input type="number" min={0} step="0.01" value={policy.high_value_threshold} onChange={(e) => setPolicy({ ...policy, high_value_threshold: e.target.value })} required />
+          </label>
+          {categories.length > 0 && (
+            <fieldset>
+              <legend>Categories that are always high value</legend>
+              {categories.map((c) => (
+                <label key={c.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={policy.high_value_category_ids.includes(c.id)}
+                    onChange={(e) =>
+                      setPolicy({
+                        ...policy,
+                        high_value_category_ids: e.target.checked
+                          ? [...policy.high_value_category_ids, c.id]
+                          : policy.high_value_category_ids.filter((id) => id !== c.id),
+                      })
+                    }
+                  />
+                  {c.name}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={policy.notify_unsuccessful} onChange={(e) => setPolicy({ ...policy, notify_unsuccessful: e.target.checked })} />
+            Tell suppliers who were not selected
+          </label>
+          {message && <p role="status">{message}</p>}
+          <button type="submit">Save approval policy</button>
+        </>
+      )}
+    </form>
   );
 }

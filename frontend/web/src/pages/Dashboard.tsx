@@ -88,7 +88,7 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
                 }
               />
             )}
-            {view === "rfqs" && <Rfqs key={`${active.id}:${fresh?.id ?? ""}`} canManage={can("rfqs.manage")} start={fresh} />}
+            {view === "rfqs" && <Rfqs key={`${active.id}:${fresh?.id ?? ""}`} canManage={can("rfqs.manage")} canRecommend={can("awards.recommend")} start={fresh} />}
             {view === "approvals" && <Approvals key={active.id} />}
             {view === "masters" && <Masters key={active.id} canManage={can("masters.manage")} />}
             {view === "settings" && <Settings key={active.id} permissions={me.permissions} />}
