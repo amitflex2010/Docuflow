@@ -3,14 +3,17 @@ import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
 from app.api.deps import TenantContext, require
-from app.schemas.documents import DocumentDetail, DocumentOut, FileLink, UploadResult
-from app.services import documents, files
+from app.schemas.documents import (
+    ConfirmIn, DocumentDetail, DocumentOut, FileLink, InvoiceIn, OrderChoice, RejectIn, UploadResult,
+)
+from app.services import documents, files, invoice_review
 from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 can_upload = require("documents.upload")
 can_retry = require("documents.retry")
 can_read = require("documents.read")
+can_review = require("invoices.review")
 
 
 @router.post("", status_code=201, response_model=UploadResult)
@@ -36,15 +39,52 @@ def _missing():
 
 @router.get("", response_model=list[DocumentOut])
 def list_documents(context: TenantContext = Depends(can_read)):
-    return documents.recent(context)
+    return invoice_review.rows(context, documents.recent(context))
+
+
+@router.get("/orders", response_model=list[OrderChoice])
+def invoice_orders(context: TenantContext = Depends(can_review)):
+    """The orders an invoice may be linked to."""
+    return invoice_review.orders(context)
+
+
+def _detail(context: TenantContext, document_id: uuid.UUID) -> dict:
+    found = documents.detail(context, document_id)
+    if found is None:
+        raise _missing()
+    return found | invoice_review.extras(context, found["document"])
 
 
 @router.get("/{document_id}", response_model=DocumentDetail)
 def get_document(document_id: uuid.UUID, context: TenantContext = Depends(can_read)):
-    found = documents.detail(context, document_id)
-    if found is None:
+    return _detail(context, document_id)
+
+
+def _review(context: TenantContext, document_id: uuid.UUID, action) -> dict:
+    try:
+        found = action()
+    except invoice_review.Conflict as error:
+        raise HTTPException(409, str(error))
+    except invoice_review.Invalid as error:
+        raise HTTPException(422, str(error))
+    if not found:
         raise _missing()
-    return found
+    return _detail(context, document_id)
+
+
+@router.put("/{document_id}/invoice", response_model=DocumentDetail)
+def correct(document_id: uuid.UUID, body: InvoiceIn, context: TenantContext = Depends(can_review)):
+    return _review(context, document_id, lambda: invoice_review.save(context, document_id, body.model_dump()))
+
+
+@router.post("/{document_id}/confirm", response_model=DocumentDetail)
+def confirm(document_id: uuid.UUID, body: ConfirmIn, context: TenantContext = Depends(can_review)):
+    return _review(context, document_id, lambda: invoice_review.confirm(context, document_id, body.edit_version, body.note))
+
+
+@router.post("/{document_id}/reject", response_model=DocumentDetail)
+def reject(document_id: uuid.UUID, body: RejectIn, context: TenantContext = Depends(can_review)):
+    return _review(context, document_id, lambda: invoice_review.reject(context, document_id, body.edit_version, body.reason))
 
 
 @router.get("/{document_id}/file", response_model=FileLink)

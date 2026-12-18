@@ -16,12 +16,12 @@ def _already_uploaded(context: TenantContext, digest: str) -> str | None:
     """The name of a live document with this exact content, if this organization has one.
 
     The digest is already in the audit log from each upload, so no new column is needed.
-    A failed document does not count: uploading it again is the natural retry."""
+    A failed or rejected document does not count: uploading it again is the natural retry."""
     return context.db.scalar(
         text(
             "SELECT d.filename FROM audit_logs a JOIN documents d ON d.id = (a.detail->>'document_id')::uuid "
             "AND d.tenant_id = a.tenant_id WHERE a.tenant_id = :t AND a.action = 'document.uploaded' "
-            "AND a.detail->>'sha256' = :h AND d.status <> 'failed' LIMIT 1"
+            "AND a.detail->>'sha256' = :h AND d.status <> 'failed' AND d.review_status <> 'rejected' LIMIT 1"
         ),
         {"t": context.tenant_id, "h": digest},
     )
@@ -73,6 +73,7 @@ def _store_all(context, storage, incoming, accepted, jobs, rejected, seen, store
             size_bytes=len(data),
             storage_key=key,
             status="queued",
+            sha256=digest,
         )
         db.add(document)
         db.flush()
@@ -144,7 +145,9 @@ def retry(context: TenantContext, document_id: uuid.UUID) -> bool:
     document = _find(context, document_id, lock=True)
     if document is None:
         return False
-    if document.status not in ("failed", "waiting"):
+    # A new reading would compete with what a person entered, or reopen a finished review.
+    entered = context.db.scalar(select(Invoice.id).where(Invoice.tenant_id == context.tenant_id, Invoice.document_id == document_id))
+    if document.status not in ("failed", "waiting") or entered or document.review_status != "pending":
         raise NotRetryable
     job_id = uuid.uuid4()
     document.status, document.error = "queued", None

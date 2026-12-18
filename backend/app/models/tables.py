@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Numeric, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -77,6 +78,16 @@ class Document(Base):
     page_count: Mapped[int | None]
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    source: Mapped[str] = mapped_column(server_default="internal")
+    supplier_id: Mapped[uuid.UUID | None]
+    order_id: Mapped[uuid.UUID | None]
+    supplier_user_id: Mapped[uuid.UUID | None]
+    sha256: Mapped[str | None]
+    review_status: Mapped[str] = mapped_column(server_default="pending")
+    review_note: Mapped[str | None]
+    reviewed_by: Mapped[uuid.UUID | None]
+    reviewed_at: Mapped[datetime | None]
+    edit_version: Mapped[int] = mapped_column(server_default="1")
 
 
 class DocumentPage(Base):
@@ -143,6 +154,21 @@ class Invoice(Base):
     igst: Mapped[Decimal | None] = mapped_column(Money)
     cess: Mapped[Decimal | None] = mapped_column(Money)
     total: Mapped[Decimal | None] = mapped_column(Money)
+    document_type: Mapped[str | None]
+
+
+class InvoiceChange(Base):
+    """One value a person changed on an invoice. Added to, never edited."""
+
+    __tablename__ = "invoice_changes"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    field: Mapped[str]
+    before: Mapped[Any] = mapped_column(JSONB)
+    after: Mapped[Any] = mapped_column(JSONB)
+    user_id: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class InvoiceItem(Base):

@@ -2,7 +2,9 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated, Any
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class UploadedDocument(BaseModel):
@@ -35,6 +37,11 @@ class DocumentOut(Model):
     page_count: int | None
     error: str | None
     created_at: datetime
+    source: str = "internal"
+    review_status: str = "pending"
+    supplier_name: str | None = None
+    order_number: str | None = None
+    possible_duplicate: bool = False
 
 
 class JobOut(Model):
@@ -80,14 +87,117 @@ class InvoiceOut(Model):
     igst: Decimal | None
     cess: Decimal | None
     total: Decimal | None
+    document_type: str | None
     items: list[ItemOut]
+
+
+class ReviewOut(Model):
+    status: str
+    note: str | None
+    edit_version: int
+    order_id: uuid.UUID | None
+    order_number: str | None
+    supplier_name: str | None
+    source: str
+
+
+class CheckOut(Model):
+    code: str
+    message: str
+    blocking: bool
+
+
+class ChangeOut(Model):
+    field: str
+    before: Any
+    after: Any
+    by: str | None
+    at: datetime
+
+
+class ReadingOut(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+    model: str
+    prompt_version: str
+    duration_ms: int
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: str | None
+
+
+class OrderChoice(Model):
+    id: uuid.UUID
+    number: str
+    supplier_name: str
 
 
 class DocumentDetail(Model):
     document: DocumentOut
     jobs: list[JobOut]
     invoice: InvoiceOut | None
+    review: ReviewOut
+    checks: list[CheckOut]
+    original: dict | None
+    changes: list[ChangeOut]
+    reading: ReadingOut | None
 
 
 class FileLink(BaseModel):
     url: str
+
+
+Money = Annotated[Decimal, Field(max_digits=18, decimal_places=2)]
+Number = Annotated[Decimal, Field(max_digits=18, decimal_places=4)]
+Short = Annotated[str, Field(max_length=200)]
+Long = Annotated[str, Field(max_length=2000)]
+
+
+class ItemIn(BaseModel):
+    description: Long | None = None
+    hsn_sac: Short | None = None
+    quantity: Number | None = None
+    unit: Short | None = None
+    unit_price: Number | None = None
+    discount: Money | None = None
+    tax_rate: Annotated[Decimal, Field(max_digits=7, decimal_places=4)] | None = None
+    line_total: Money | None = None
+
+
+class InvoiceIn(BaseModel):
+    """Everything on the review screen. What is left out is cleared."""
+
+    edit_version: int
+    order_id: uuid.UUID | None = None
+    document_type: Annotated[str, Field(pattern="^(invoice|credit_note|other)$")] | None = None
+    supplier_name: Short | None = None
+    supplier_gstin: Short | None = None
+    supplier_address: Long | None = None
+    supplier_state: Short | None = None
+    buyer_name: Short | None = None
+    buyer_gstin: Short | None = None
+    buyer_address: Long | None = None
+    buyer_state: Short | None = None
+    invoice_number: Short | None = None
+    invoice_date: date | None = None
+    due_date: date | None = None
+    po_number: Short | None = None
+    currency: Short | None = None
+    taxable_amount: Money | None = None
+    discount: Money | None = None
+    round_off: Money | None = None
+    cgst: Money | None = None
+    sgst: Money | None = None
+    igst: Money | None = None
+    cess: Money | None = None
+    total: Money | None = None
+    items: Annotated[list[ItemIn], Field(max_length=500)]
+
+
+class ConfirmIn(BaseModel):
+    edit_version: int
+    note: Long | None = None
+
+
+class RejectIn(BaseModel):
+    edit_version: int
+    reason: Long

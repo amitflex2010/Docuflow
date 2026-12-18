@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { portalApi, type NoticeInput, type PortalOrder, type PortalOrderItem } from "../services/api";
+import { portalApi, type NoticeInput, type PortalInvoice, type PortalOrder, type PortalOrderItem } from "../services/api";
 import { VersionView } from "./PurchaseOrders";
 
 const STATE: Record<string, string> = {
@@ -148,6 +148,20 @@ export function PortalOrderDetail({ id, onBack }: { id: string; onBack: () => vo
               }}
             />
           )}
+          <Invoices
+            invoices={order.invoices ?? []}
+            canSend={order.can_invoice}
+            onSend={async (file) => {
+              setError("");
+              try {
+                setOrder(await portalApi.sendInvoice(id, file));
+                return true;
+              } catch (problem) {
+                setError((problem as Error).message);
+                return false;
+              }
+            }}
+          />
           <h3>Documents</h3>
           <ul>
             {order.versions.map((v) => (
@@ -162,6 +176,52 @@ export function PortalOrderDetail({ id, onBack }: { id: string; onBack: () => vo
         </>
       )}
     </section>
+  );
+}
+
+function standing(invoice: PortalInvoice) {
+  if (invoice.state === "rejected") return `Rejected: ${invoice.reason}`;
+  if (invoice.state === "accepted") return ["Accepted", invoice.invoice_number, invoice.total && `INR ${invoice.total}`].filter(Boolean).join(" · ");
+  return invoice.state === "received" ? "Received" : "Being checked";
+}
+
+function Invoices({ invoices, canSend, onSend }: { invoices: PortalInvoice[]; canSend: boolean; onSend: (file: File) => Promise<boolean> }) {
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = (form.elements.namedItem("invoice") as HTMLInputElement).files?.[0];
+    if (!file) return;
+    setBusy(true);
+    if (await onSend(file)) form.reset();
+    setBusy(false);
+  }
+
+  if (!canSend && invoices.length === 0) return null;
+  return (
+    <>
+      <h3>Your invoices</h3>
+      <ul>
+        {invoices.map((invoice) => (
+          <li key={invoice.id}>
+            {invoice.filename} — {standing(invoice)}
+          </li>
+        ))}
+      </ul>
+      {canSend && (
+        <form className="upload" onSubmit={submit}>
+          <label>
+            Invoice file
+            <input type="file" name="invoice" accept=".pdf,.png,.jpg,.jpeg" />
+          </label>
+          <button type="submit" disabled={busy}>
+            Send invoice
+          </button>
+          <small>PDF, PNG or JPEG, up to 10 MB and 20 pages.</small>
+        </form>
+      )}
+    </>
   );
 }
 

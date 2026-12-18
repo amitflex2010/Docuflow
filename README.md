@@ -75,10 +75,12 @@ Without a key, documents are read and then wait; use "Process again" afterwards.
 **What leaves your machine:** the text of each uploaded document is sent to
 OpenAI with response storage turned off. Files and page images are not sent.
 Get permission before processing a customer's documents, check OpenAI's data
-terms, and set a spending limit on the account. There are no usage limits in the
-app yet.
+terms, and set a spending limit on the account. Your own uploads have no
+limit; supplier invoices are read automatically up to 20 a day per supplier (see
+[docs/invoices.md](docs/invoices.md)).
 
-Extracted values are not checked yet. Compare them with the original.
+Suppliers can also send invoices from the portal, against an order. A person checks
+each one beside the original before it is confirmed: see [docs/invoices.md](docs/invoices.md).
 
 ## RFQs and the supplier portal
 
@@ -150,8 +152,8 @@ rebuild with `docker compose build` (for web packages also run
 
 ## Not built yet
 
-Validation, duplicate detection, review and correction, export, automation, MCP,
-billing and malware scanning of uploads. Returns, debit notes and a stock ledger are not built; invoice matching against orders and receipts comes later (see the
+Export, automation, MCP,
+billing and malware scanning of uploads. Invoice confirmation does not yet lead to matching or payment. Returns, debit notes and a stock ledger are not built; invoice matching against orders and receipts comes later (see the
 Source-to-Pay plan). Only supplier sign-in is rate limited;
 internal sign-in and the rest of the API are not, so do not expose this to the internet.
 

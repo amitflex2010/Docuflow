@@ -1,6 +1,6 @@
 """The shape the model must return. Everything is text or null; code converts it."""
 import re
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel
@@ -43,13 +43,28 @@ class InvoiceData(BaseModel):
     cess: str | None
     total: str | None
     items: list[ItemData]
+    document_type: str | None
+
+
+_MONEY_MARKS = re.compile(r"₹|\brs\.?|\binr\b|/-|,|%", re.IGNORECASE)
+# Indian invoices put the day before the month.
+_DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d %b %Y", "%d-%b-%Y")
+_UNITS = {
+    "NOS": ("NO", "NOS", "PC", "PCS", "PIECE", "PIECES", "NUMBER", "NUMBERS"),
+    "KG": ("KG", "KGS", "KILOGRAM", "KILOGRAMS"),
+    "M": ("M", "MTR", "MTRS", "METER", "METERS", "METRE", "METRES"),
+    "L": ("L", "LTR", "LTRS", "LITRE", "LITRES", "LITER", "LITERS"),
+    "MT": ("MT", "TON", "TONS", "TONNE", "TONNES"),
+    "SET": ("SET", "SETS"),
+    "BOX": ("BOX", "BOXES"),
+}
 
 
 def to_decimal(value: str | None, limit: Decimal = MAX_NUMBER) -> Decimal | None:
     if value is None:
         return None
     try:
-        number = Decimal(value.replace(",", "").replace("%", "").strip())
+        number = Decimal(_MONEY_MARKS.sub("", value).strip())
     except InvalidOperation:
         return None
     if not number.is_finite() or abs(number) >= limit:
@@ -64,3 +79,36 @@ def to_date(value: str | None) -> date | None:
         return date.fromisoformat(value.strip())
     except ValueError:
         return None
+
+
+def to_invoice_date(value: str | None) -> date | None:
+    """Like to_date, but also the day-first ways an Indian invoice writes a date."""
+    if value is None:
+        return None
+    for pattern in _DATE_FORMATS:
+        try:
+            return datetime.strptime(value.strip(), pattern).date()
+        except ValueError:
+            continue
+    return None
+
+
+def to_currency(value: str | None) -> str | None:
+    word = (value or "").strip().upper().rstrip(".")
+    return "INR" if word in ("₹", "RS", "INR", "RUPEES") else word or None
+
+
+def to_unit(value: str | None) -> str | None:
+    word = (value or "").strip().upper().rstrip(".")
+    return next((unit for unit, names in _UNITS.items() if word in names), word or None)
+
+
+def to_gstin(value: str | None) -> str | None:
+    return re.sub(r"\s", "", value or "").upper() or None
+
+
+def to_document_type(value: str | None) -> str | None:
+    word = re.sub(r"[\s-]", "_", (value or "").strip().lower())
+    if not word:
+        return None
+    return word if word in ("invoice", "credit_note") else "other"

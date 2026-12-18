@@ -57,17 +57,52 @@ export type DocumentRow = {
   page_count: number | null;
   error: string | null;
   created_at: string;
+  content_type?: string;
+  review_status?: "pending" | "reviewed" | "rejected";
+  supplier_name?: string | null;
+  order_number?: string | null;
+  possible_duplicate?: boolean;
 };
 export type Job = { id: string; status: string; attempts: number; error: string | null; created_at: string };
 export type Item = {
   line_number: number;
   description: string | null;
+  hsn_sac: string | null;
   quantity: string | null;
+  unit: string | null;
   unit_price: string | null;
+  discount: string | null;
+  tax_rate: string | null;
   line_total: string | null;
 };
 export type Invoice = { items: Item[] } & Record<string, unknown>;
-export type DocumentDetail = { document: DocumentRow; jobs: Job[]; invoice: Invoice | null };
+export type Review = {
+  status: "pending" | "reviewed" | "rejected";
+  note: string | null;
+  edit_version: number;
+  order_id: string | null;
+  order_number: string | null;
+  supplier_name: string | null;
+  source: "internal" | "portal";
+};
+export type DocumentDetail = {
+  document: DocumentRow;
+  jobs: Job[];
+  invoice: Invoice | null;
+  review: Review;
+  checks: { code: string; message: string; blocking: boolean }[];
+  changes: { field: string; before: unknown; after: unknown; by: string | null; at: string }[];
+  reading: {
+    model: string;
+    prompt_version: string;
+    duration_ms: number;
+    input_tokens: number | null;
+    output_tokens: number | null;
+    cost_usd: string | null;
+  } | null;
+};
+export type OrderChoice = { id: string; number: string; supplier_name: string };
+export type InvoiceInput = { edit_version: number; order_id: string | null; items: Record<string, string | null>[] };
 export type UploadResult = { documents: DocumentRow[]; rejected: { filename: string; reason: string }[] };
 
 export const documentsApi = {
@@ -75,6 +110,12 @@ export const documentsApi = {
   get: (id: string) => request<DocumentDetail>("GET", `/documents/${id}`),
   fileLink: (id: string) => request<{ url: string }>("GET", `/documents/${id}/file`),
   retry: (id: string) => request<void>("POST", `/documents/${id}/retry`),
+  orders: () => request<OrderChoice[]>("GET", "/documents/orders"),
+  correct: (id: string, body: InvoiceInput) => request<DocumentDetail>("PUT", `/documents/${id}/invoice`, body),
+  confirm: (id: string, body: { edit_version: number; note: string | null }) =>
+    request<DocumentDetail>("POST", `/documents/${id}/confirm`, body),
+  reject: (id: string, body: { edit_version: number; reason: string }) =>
+    request<DocumentDetail>("POST", `/documents/${id}/reject`, body),
   upload: (files: File[]) => {
     const form = new FormData();
     files.forEach((f) => form.append("files", f));
@@ -426,6 +467,11 @@ export const portalApi = {
   order: (id: string) => request<PortalOrder>("GET", `/portal/orders/${id}`),
   orderPdf: (id: string, version: number) => request<{ url: string }>("GET", `/portal/orders/${id}/pdf?version=${version}`),
   notify: (id: string, body: NoticeInput) => request<PortalOrder>("POST", `/portal/orders/${id}/notices`, body),
+  sendInvoice: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<PortalOrder>("POST", `/portal/orders/${id}/invoices`, form);
+  },
   answerOrder: (id: string, body: { version_no: number; decision: string; note: string | null }) =>
     request<PortalOrder>("POST", `/portal/orders/${id}/acknowledge`, body),
   clarifications: (id: string) => request<PortalClarification[]>("GET", `/portal/rfqs/${id}/clarifications`),
@@ -556,7 +602,13 @@ export type OrderDraft = {
   lines: { line_no: number; quantity: string; unit_price: string; discount_pct: string; tax_rate: string }[];
 };
 export type PortalOrderItem = { id: string; number: string; status: string; sent_version: number; total: string; buyer_name: string };
+export type PortalInvoice = {
+  id: string; filename: string; submitted_at: string; state: "received" | "under_review" | "accepted" | "rejected";
+  invoice_number: string | null; total: string | null; reason: string | null;
+};
 export type PortalOrder = PortalOrderItem & {
+  invoices: PortalInvoice[];
+  can_invoice: boolean;
   versions: Omit<OrderVersion, "approvals" | "edit_version">[];
   notices: Notice[];
   receipts: { rfq_line_no: number; description: string; unit_code: string | null; received: string; rejected: string }[];

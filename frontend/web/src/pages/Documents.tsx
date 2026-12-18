@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { documentsApi, type DocumentDetail, type DocumentRow } from "../services/api";
+import InvoiceReview, { FIELDS, InvoiceHistory } from "./InvoiceReview";
 
 const STATUS: Record<string, string> = {
   queued: "Queued",
@@ -12,37 +13,19 @@ const STATUS: Record<string, string> = {
   waiting: "Waiting for setup",
 };
 
-const FIELDS: [string, string][] = [
-  ["invoice_number", "Invoice number"],
-  ["invoice_date", "Invoice date"],
-  ["due_date", "Due date"],
-  ["po_number", "PO number"],
-  ["supplier_name", "Supplier"],
-  ["supplier_gstin", "Supplier GSTIN"],
-  ["supplier_address", "Supplier address"],
-  ["supplier_state", "Supplier state"],
-  ["buyer_name", "Buyer"],
-  ["buyer_gstin", "Buyer GSTIN"],
-  ["buyer_address", "Buyer address"],
-  ["buyer_state", "Buyer state"],
-  ["currency", "Currency"],
-  ["taxable_amount", "Taxable amount"],
-  ["discount", "Discount"],
-  ["cgst", "CGST"],
-  ["sgst", "SGST"],
-  ["igst", "IGST"],
-  ["cess", "Cess"],
-  ["round_off", "Round-off"],
-  ["total", "Total"],
-];
+const REVIEW: Record<string, string> = { pending: "To check", reviewed: "Confirmed", rejected: "Rejected" };
 
 const busy = (status: string) => status === "queued" || status === "processing";
 
-export default function Documents({ canUpload, pollMs = 3000 }: { canUpload: boolean; pollMs?: number }) {
+type Props = { canUpload: boolean; canReview?: boolean; pollMs?: number };
+
+export default function Documents({ canUpload, canReview = false, pollMs = 3000 }: Props) {
   const [rows, setRows] = useState<DocumentRow[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [link, setLink] = useState<{ id: string; url: string } | null>(null);
+  // The preview keeps the first link it was given: a new one would reload the file and lose the reader's place.
+  const [preview, setPreview] = useState<{ id: string; url: string } | null>(null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
 
@@ -90,7 +73,11 @@ export default function Documents({ canUpload, pollMs = 3000 }: { canUpload: boo
     if (!selected) return;
     let current = true;
     const load = () =>
-      documentsApi.fileLink(selected).then(({ url }) => current && setLink({ id: selected, url }), report);
+      documentsApi.fileLink(selected).then(({ url }) => {
+        if (!current) return;
+        setLink({ id: selected, url });
+        setPreview((held) => (held?.id === selected ? held : { id: selected, url }));
+      }, report);
     load();
     // Links expire after five minutes.
     const timer = setInterval(load, 4 * 60 * 1000);
@@ -132,6 +119,11 @@ export default function Documents({ canUpload, pollMs = 3000 }: { canUpload: boo
   }
 
   const shown = detail && detail.document.id === selected ? detail : null;
+  const reading = shown && busy(shown.document.status);
+  const changed = (next: DocumentDetail) => {
+    setDetail(next);
+    refresh();
+  };
 
   return (
     <section>
@@ -155,6 +147,8 @@ export default function Documents({ canUpload, pollMs = 3000 }: { canUpload: boo
             <tr>
               <th>File</th>
               <th>Status</th>
+              <th>Supplier and order</th>
+              <th>Review</th>
               <th>Uploaded</th>
             </tr>
           </thead>
@@ -170,6 +164,11 @@ export default function Documents({ canUpload, pollMs = 3000 }: { canUpload: boo
                   {STATUS[row.status] ?? row.status}
                   {row.error && <small> {row.error}</small>}
                 </td>
+                <td>{[row.supplier_name, row.order_number].filter(Boolean).join(" · ")}</td>
+                <td>
+                  {row.status === "completed" || row.review_status === "rejected" ? REVIEW[row.review_status ?? "pending"] : ""}
+                  {row.possible_duplicate && <small> Possible duplicate</small>}
+                </td>
                 <td>{new Date(row.created_at).toLocaleString()}</td>
               </tr>
             ))}
@@ -184,49 +183,89 @@ export default function Documents({ canUpload, pollMs = 3000 }: { canUpload: boo
               Open original
             </a>
           )}
-          {canUpload && (shown.document.status === "failed" || shown.document.status === "waiting") && (
+          {canUpload && !shown.invoice && (shown.document.status === "failed" || shown.document.status === "waiting") && (
             <button type="button" onClick={() => retry(shown.document.id)}>
               Process again
             </button>
           )}
-          {shown.invoice && (
-            <>
-              <h3>Extracted fields</h3>
-              <p>
-                <small>Read by AI and not yet checked. Compare with the original.</small>
-              </p>
-              <dl>
-                {FIELDS.filter(([key]) => shown.invoice![key] != null).map(([key, label]) => (
-                  <div key={key}>
-                    <dt>{label}</dt>
-                    <dd>{String(shown.invoice![key])}</dd>
-                  </div>
+          <div className="review">
+            <div>
+              {preview?.id === selected &&
+                (shown.document.content_type?.startsWith("image/") ? (
+                  <img src={preview.url} alt="The original invoice" />
+                ) : (
+                  <iframe src={preview.url} title="The original invoice" />
                 ))}
-              </dl>
-              {shown.invoice.items.length > 0 && (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Description</th>
-                      <th>Quantity</th>
-                      <th>Unit price</th>
-                      <th>Line total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.invoice.items.map((item) => (
-                      <tr key={item.line_number}>
-                        <td>{item.description}</td>
-                        <td>{item.quantity}</td>
-                        <td>{item.unit_price}</td>
-                        <td>{item.line_total}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            </div>
+            <div>
+              {shown.review && !reading && (
+                <>
+                  <h3>Checks</h3>
+                  {shown.checks.length === 0 ? (
+                    <p>No problems found.</p>
+                  ) : (
+                    <ul>
+                      {shown.checks.map((c) => (
+                        <li key={c.code + c.message}>
+                          {c.blocking && <strong>Must fix: </strong>}
+                          {c.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
               )}
-            </>
-          )}
+              {canReview && shown.review && !reading ? (
+                <InvoiceReview key={`${shown.document.id}:${shown.review.edit_version}`} detail={shown} onChanged={changed} />
+              ) : (
+                shown.invoice && (
+                  <>
+                    <h3>Extracted fields</h3>
+                    <p>
+                      <small>
+                        {shown.review?.status === "reviewed"
+                          ? "Checked and confirmed."
+                          : shown.review?.status === "rejected"
+                            ? `Rejected: ${shown.review.note}`
+                            : "Read by AI and not yet checked. Compare with the original."}
+                      </small>
+                    </p>
+                    <dl>
+                      {FIELDS.filter(([key]) => shown.invoice![key] != null).map(([key, label]) => (
+                        <div key={key}>
+                          <dt>{label}</dt>
+                          <dd>{String(shown.invoice![key])}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {shown.invoice.items.length > 0 && (
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Description</th>
+                            <th>Quantity</th>
+                            <th>Unit price</th>
+                            <th>Line total</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {shown.invoice.items.map((item) => (
+                            <tr key={item.line_number}>
+                              <td>{item.description}</td>
+                              <td>{item.quantity}</td>
+                              <td>{item.unit_price}</td>
+                              <td>{item.line_total}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </>
+                )
+              )}
+              {shown.changes && <InvoiceHistory detail={shown} />}
+            </div>
+          </div>
           <h3>Processing history</h3>
           <ul>
             {shown.jobs.map((job) => (
