@@ -211,3 +211,22 @@ def test_a_new_version_can_be_reminded_again(world):
     assert submit_order(world, first).status_code == 200
     assert send(world, first).status_code == 200
     assert len(reminders(world)) == 1
+
+
+def test_very_long_text_does_not_stop_the_order():
+    from app.services import po_pdf
+
+    line = sample()["lines"][0]
+    text = pdf_text(po_pdf.build(sample(
+        lines=[{**line, "description": "steel rod " * 100, "specification": "grade\n" * 160 + "LAST-SPEC-LINE"}],
+        buyer={"name": "Asha Traders", "address": "Plot\n" * 240 + "LAST-ADDRESS-LINE", "gstin": None},
+    )))
+    assert "LAST-SPEC-LINE" in text and "LAST-ADDRESS-LINE" in text and "6571.10" in text
+
+
+def test_names_in_another_script_do_not_stop_the_order():
+    from app.services import po_pdf
+
+    hindi = "श्री स्टील"
+    party = {"name": hindi, "address": hindi, "gstin": None}
+    assert "PO-2627-0001" in pdf_text(po_pdf.build(sample(buyer=party, supplier=party, delivery_address=hindi, notes=hindi)))

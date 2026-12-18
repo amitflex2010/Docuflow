@@ -131,3 +131,19 @@ def test_an_order_without_a_delivery_address_cannot_be_submitted(world):
     change(world, order, lambda b: b.update(delivery_address=""))
     refused = submit_order(world, order)
     assert refused.status_code == 422 and "Settings" in refused.json()["detail"]
+
+
+def test_an_order_from_a_higher_level_award_keeps_that_level(world):
+    def threshold(value):
+        world.team["as"]("owner")
+        rule = {"high_value_threshold": value, "high_value_category_ids": [], "notify_unsuccessful": True}
+        assert world.client.put("/api/v1/settings/award-policy", json=rule).status_code == 200
+
+    threshold("0")  # the award needs the higher level
+    order = made(world)
+    threshold("500000")  # later the order is under the limit, as with a listed item category
+    change(world, order, dearer)
+    set_roles(world, "head", "purchase_manager")
+    assert submit_order(world, order).status_code == 200
+    assert order_tasks(world, "head") == []
+    assert len(order_tasks(world, "owner")) == 1

@@ -34,7 +34,7 @@ def _party(title: str, party: dict) -> list:
 
 
 def _table(rows, widths, **kwargs) -> Table:
-    table = Table(rows, colWidths=widths, **kwargs)
+    table = Table(rows, colWidths=widths, splitInRow=1, **kwargs)  # one very long cell may run onto the next page
     table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.grey)]))
     return table
 
@@ -47,7 +47,7 @@ def build(order: dict) -> bytes:
         _p("Purchase Order", TITLE),
         _p(f"{order['number']}    Version {order['version_no']}    Date {order['date']:%d %b %Y}", HEADING),
         Table([[_party("From", order["buyer"]), _party("To", order["supplier"])]], colWidths=[90 * mm, 90 * mm],
-              style=[("VALIGN", (0, 0), (-1, -1), "TOP")]),
+              style=[("VALIGN", (0, 0), (-1, -1), "TOP")], splitInRow=1),
         Spacer(1, 4 * mm),
     ]
     terms = [("Deliver to", order["delivery_address"]), ("Expected delivery", f"{order['expected_delivery']:%d %b %Y}"),

@@ -319,7 +319,10 @@ def submit(context: TenantContext, order_id: uuid.UUID) -> dict:
         context.db.commit()
         return view(context, order.id)
     limit = awards.policy(context).steps[0]["high_value_threshold"]
-    permission = awards.APPROVE_HIGH if version.total > Decimal(limit) else APPROVE
+    # An award that was high value for its item categories stays so: changing its order must not lower who decides.
+    awarded_at = context.db.scalar(select(SupplierAward.required_permission).where(
+        SupplierAward.tenant_id == context.tenant_id, SupplierAward.id == order.award_id))
+    permission = awards.APPROVE_HIGH if version.total > Decimal(limit) or awarded_at == awards.APPROVE_HIGH else APPROVE
     others = context.db.scalar(
         select(func.count()).select_from(TenantUser).where(
             TenantUser.tenant_id == context.tenant_id, TenantUser.user_id != context.user_id,

@@ -37,7 +37,7 @@ An order that repeats its award is approved on submit, because a second person a
 - the quote's validity date has passed; or
 - **Settings** asks for approval of every order.
 
-A changed address, expected date or note alone needs no approval. Each version is compared with the award, not with the version before it. An order whose total is above the organization's high-value limit needs an owner, admin or finance approver. Whoever submitted cannot approve.
+A changed address, expected date or note alone needs no approval. Each version is compared with the award, not with the version before it. An order whose total is above the organization's high-value limit, or whose award needed the higher level (for its item categories), needs an owner, admin or finance approver. Whoever submitted cannot approve.
 
 ## Sending and the supplier's answer
 

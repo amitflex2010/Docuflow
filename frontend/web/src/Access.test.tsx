@@ -148,3 +148,18 @@ test("someone with members.read can view settings but not invite or save", async
   expect(screen.queryByRole("button", { name: "Send invitation" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save details" })).toBeNull();
 });
+
+test("role checkboxes are laid out beside their names", async () => {
+  fakeApi({
+    "GET /api/v1/auth/me": () => me(["members.read", "members.manage"]),
+    "GET /api/v1/members": () => ({ status: 200, body: [{ user_id: "u2", email: "b@x.com", full_name: "Bina", roles: ["requester"] }] }),
+    "GET /api/v1/settings": () => ({ status: 200, body: { name: "Asha Traders", gstin: null, address: null, timezone: "Asia/Kolkata", financial_year_start_month: 4 } }),
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Settings" }));
+  await screen.findByRole("group", { name: "Roles for b@x.com" });
+  const boxes = screen.getAllByRole("checkbox");
+  expect(boxes.length).toBeGreaterThan(13);
+  expect(boxes.filter((b) => !b.closest("label")?.classList.contains("check"))).toEqual([]);
+});
