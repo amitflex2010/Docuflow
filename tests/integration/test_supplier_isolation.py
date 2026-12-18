@@ -71,6 +71,16 @@ EXPECTED = {
     ("quote_extractions", "SELECT"): {"id", "tenant_id", "version_id", "attachment_id", "status", "normalized", "issues", "error"},
     ("quote_extractions", "INSERT"): {"id", "tenant_id", "version_id", "attachment_id", "supplier_id", "status"},
     ("quote_extractions", "UPDATE"): {"status"},
+    # Purchase orders: no award or RFQ ids, no creator, no approval fields. Answers go through a function.
+    ("purchase_orders", "SELECT"): {"id", "tenant_id", "number", "supplier_id", "status", "sent_version", "acknowledged_version", "created_at"},
+    ("purchase_order_versions", "SELECT"): {
+        "id", "tenant_id", "order_id", "version_no", "status", "delivery_address", "delivery_terms", "payment_terms", "expected_delivery",
+        "notes", "freight", "net_total", "tax_total", "total", "change_reason", "pdf_storage_key", "sent_at",
+    },
+    ("purchase_order_lines", "SELECT"): {
+        "id", "tenant_id", "version_id", "line_no", "description", "specification", "quantity", "unit_code", "unit_price",
+        "discount_pct", "tax_rate", "amount",
+    },
 }
 # Rows the supplier may delete: only while a draft, enforced by row policy.
 DELETABLE = {"supplier_quote_lines", "quote_attachments"}

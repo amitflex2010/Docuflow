@@ -19,6 +19,7 @@ from app.models.tables import (
     PurchaseOrderLine,
     PurchaseOrderVersion,
     Rfq,
+    RfqInvitation,
     Supplier,
     SupplierAward,
     SupplierAwardLine,
@@ -27,10 +28,11 @@ from app.models.tables import (
     Tenant,
     TenantUser,
 )
-from app.services import approvals, awards, comparison, rfqs
+from app.services import approvals, awards, comparison, files, po_mail, po_pdf, rfqs
 from app.services import settings as org_settings
 from app.services.masters import Missing
 from app.services.quote_math import line_net, money, totals
+from app.services.storage import Storage
 
 PAGE = 50
 OBJECT = "purchase_order"
@@ -111,7 +113,7 @@ def view(context: TenantContext, order_id: uuid.UUID) -> dict:
     ).all()
     name = context.db.scalar(select(Supplier.name).where(Supplier.tenant_id == context.tenant_id, Supplier.id == order.supplier_id))
     shown = next(v for v in versions if v.version_no == order.current_version)
-    return {**_item(order, shown, name), "differences": differences(context, order), "versions": [_version_out(context, v) for v in versions]}
+    return {**_item(order, shown, name), "differences": differences(context, order), "email_problem": _email_problem(context, order), "versions": [_version_out(context, v) for v in versions]}
 
 
 def list_all(context: TenantContext, status: str | None, supplier_id: uuid.UUID | None, page: int) -> list[dict]:
@@ -383,3 +385,74 @@ def inbox(context: TenantContext) -> list[dict]:
         }
         for task, version, order, name in rows
     ]
+
+
+def _email_problem(context: TenantContext, order: PurchaseOrder) -> bool:
+    """Whether the last notice about this order could not be delivered."""
+    latest = context.db.scalar(
+        select(AuditLog.action)
+        .where(AuditLog.tenant_id == context.tenant_id, AuditLog.action.in_((po_mail.SENT, po_mail.FAILED)),
+               AuditLog.detail["id"].astext == str(order.id))
+        .order_by(AuditLog.created_at.desc()).limit(1)
+    )
+    return latest == po_mail.FAILED
+
+
+def delivery_for(context: TenantContext, order: PurchaseOrder) -> dict:
+    """Where a notice about this order goes: the contact who was invited to quote."""
+    to = context.db.scalar(select(RfqInvitation.contact_email).where(
+        RfqInvitation.tenant_id == context.tenant_id, RfqInvitation.rfq_id == order.rfq_id,
+        RfqInvitation.supplier_id == order.supplier_id))
+    return {"order_id": order.id, "number": order.number, "supplier_id": order.supplier_id, "to": to}
+
+
+def _document(context: TenantContext, order: PurchaseOrder, version: PurchaseOrderVersion, supplier: Supplier) -> dict:
+    tenant = context.db.get(Tenant, context.tenant_id)
+    return {
+        "number": order.number, "date": org_settings.local_today(context.db, context.tenant_id),
+        "buyer": {"name": tenant.name, "address": tenant.address, "gstin": tenant.gstin},
+        "supplier": {"name": supplier.name, "address": supplier.address, "gstin": supplier.gstin},
+        **{c.name: getattr(version, c.name) for c in PurchaseOrderVersion.__table__.columns},
+        "lines": [{c.name: getattr(line, c.name) for c in PurchaseOrderLine.__table__.columns} for line in lines_of(context, version.id)],
+    }
+
+
+def send(context: TenantContext, storage: Storage, order_id: uuid.UUID) -> tuple[dict, dict]:
+    """Freeze the approved version as a stored PDF. Returns the order and the notice to send."""
+    stored: list[str] = []
+    try:
+        return _send(context, storage, order_id, stored)
+    except BaseException:
+        context.db.rollback()
+        files.discard(storage, context.tenant_id, stored)  # nothing points at this object any more
+        raise
+
+
+def _send(context: TenantContext, storage: Storage, order_id: uuid.UUID, stored: list) -> tuple[dict, dict]:
+    order = find(context, order_id, lock=True)
+    version = current(context, order)
+    if order.status != "approved" or version.status != "approved":
+        raise rfqs.WrongState
+    supplier = context.db.scalar(select(Supplier).where(Supplier.tenant_id == context.tenant_id, Supplier.id == order.supplier_id))
+    if supplier.status != "active":
+        raise rfqs.Invalid("This supplier is not active, so the order cannot be sent.")
+    now = context.db.scalar(select(func.now()))
+    key = storage.put(context.tenant_id, version.id, po_pdf.build(_document(context, order, version, supplier)), "application/pdf", "pdf", now)
+    stored.append(key)
+    if order.sent_version:
+        current(context, order, order.sent_version).status = "superseded"
+        context.db.flush()
+    version.status, version.sent_at, version.pdf_storage_key = "sent", now, key
+    order.status, order.sent_version = "sent", version.version_no
+    delivery = delivery_for(context, order)
+    _audit(context, "order.sent", order, version=version.version_no)
+    context.db.commit()
+    return view(context, order.id), delivery
+
+
+def pdf_url(context: TenantContext, storage: Storage, order_id: uuid.UUID, version_no: int | None) -> str:
+    order = find(context, order_id)
+    version = current(context, order, version_no or order.sent_version or order.current_version)
+    if version is None or not version.pdf_storage_key:
+        raise Missing
+    return storage.signed_url(context.tenant_id, version.pdf_storage_key)

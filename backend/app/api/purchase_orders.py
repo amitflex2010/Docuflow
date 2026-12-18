@@ -1,12 +1,14 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from app.api.deps import TenantContext, require
 from app.api.rfqs import guarded
 from app.schemas import purchase_orders as s
-from app.services import approvals
+from app.schemas.requisitions import FileLink
+from app.services import approvals, po_mail
 from app.services import purchase_orders as orders
+from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1/purchase-orders", tags=["purchase orders"])
 can_read = require("purchase_orders.read")
@@ -42,3 +44,17 @@ def submit(order_id: uuid.UUID, context: TenantContext = Depends(can_manage)):
         return guarded(lambda: orders.submit(context, order_id))
     except approvals.NoApprover:
         raise HTTPException(409, "Nobody else can approve this order. Give another person a role that can approve it.")
+
+
+@router.post("/{order_id}/send", response_model=s.OrderOut)
+def send(order_id: uuid.UUID, background: BackgroundTasks, context: TenantContext = Depends(can_manage),
+         storage: Storage = Depends(get_storage)):
+    view, delivery = guarded(lambda: orders.send(context, storage, order_id))
+    background.add_task(po_mail.send, context.tenant_id, delivery)
+    return view
+
+
+@router.get("/{order_id}/pdf", response_model=FileLink)
+def pdf(order_id: uuid.UUID, version: int | None = None, context: TenantContext = Depends(can_read),
+        storage: Storage = Depends(get_storage)):
+    return {"url": guarded(lambda: orders.pdf_url(context, storage, order_id, version))}

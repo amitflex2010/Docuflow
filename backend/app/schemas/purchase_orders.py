@@ -85,6 +85,7 @@ class OrderItem(BaseModel):
 
 class OrderOut(OrderItem):
     differences: list[str]
+    email_problem: bool
     versions: list[VersionOut]
 
 
