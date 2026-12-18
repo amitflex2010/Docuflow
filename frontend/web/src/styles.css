@@ -35,3 +35,9 @@ label.check { display: flex; gap: 0.5rem; align-items: center; }
 .scroll td { vertical-align: top; }
 .scroll small { display: block; color: #5b6673; }
 .scroll td input:not([type="checkbox"]) { width: 100%; min-width: 4rem; box-sizing: border-box; }
+/* The original on the left and its values on the right, wider than the rest of the page. */
+.review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; width: min(94vw, 90rem); margin-left: 50%; transform: translateX(-50%); }
+.review iframe { width: 100%; height: 85vh; border: 1px solid #d8dee4; position: sticky; top: 1rem; }
+.review img { width: 100%; position: sticky; top: 1rem; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.75rem; }
+@media (max-width: 60rem) { .review { grid-template-columns: minmax(0, 1fr); width: auto; margin-left: 0; transform: none; } .review iframe { height: 60vh; position: static; } }

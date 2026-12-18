@@ -100,7 +100,7 @@ export default function Dashboard({ me, onChange }: { me: Me; onChange: () => Pr
             {view === "approvals" && <Approvals key={active.id} />}
             {view === "masters" && <Masters key={active.id} canManage={can("masters.manage")} />}
             {view === "settings" && <Settings key={active.id} permissions={me.permissions} />}
-            {view === "documents" && <Documents key={active.id} canUpload={can("documents.upload")} />}
+            {view === "documents" && <Documents key={active.id} canUpload={can("documents.upload")} canReview={can("invoices.review")} />}
           </>
         ) : (
           <p>Choose an organization to continue.</p>
