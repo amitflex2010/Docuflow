@@ -171,6 +171,17 @@ class InvoiceChange(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class MatchPolicy(Base):
+    __tablename__ = "match_policies"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(server_default="1")
+    mode: Mapped[str]
+    quantity_pct: Mapped[Decimal] = mapped_column(Numeric(6, 3))
+    price_pct: Mapped[Decimal] = mapped_column(Numeric(6, 3))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    categories: Mapped[Any] = mapped_column(JSONB)
+
+
 class InvoiceItem(Base):
     __tablename__ = "invoice_items"
     tenant_id: Mapped[uuid.UUID]
