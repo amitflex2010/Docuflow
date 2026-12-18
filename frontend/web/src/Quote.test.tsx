@@ -141,10 +141,14 @@ test("a stale save shows the conflict message and keeps what was typed", async (
 });
 
 test("a submitted version is read-only and Revise appears only when it is allowed", async () => {
-  fakeApi(portalRoutes({ "GET /api/v1/portal/rfqs/q1/quote": () => ({ status: 200, body: view({ can_edit: false, can_revise: false, versions: [submitted()] }) }) }));
+  fakeApi(portalRoutes({ "GET /api/v1/portal/rfqs/q1/quote": () => ({ status: 200, body: view({ can_edit: false, can_revise: false, versions: [submitted({ warranty_months: 6, payment_terms: "Net 45", notes: "Ex-works Pune" })] }) }) }));
   await openRfq();
   expect(await screen.findByText(/Version 1/)).toBeTruthy();
   expect(screen.getByText("Total").parentElement!.textContent).toBe("Total5944.10"); // label and figure stay together
+  expect(screen.getByText("Freight").parentElement!.textContent).toBe("Freight50.0000");
+  expect(screen.getByText("Warranty").parentElement!.textContent).toBe("Warranty6 months");
+  expect(screen.getByText("Payment").parentElement!.textContent).toBe("PaymentNet 45");
+  expect(screen.getByText("Notes").parentElement!.textContent).toBe("NotesEx-works Pune");
   expect(screen.queryByRole("button", { name: "Revise" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
 });
@@ -334,7 +338,7 @@ test("after the RFQ closes the buyer sees each supplier's latest quote and older
     quotes: [
       {
         quote_id: "z1", supplier_id: "s1", supplier_name: "Acme Steels",
-        latest: { version_no: 2, valid_until: "2099-03-31", delivery_days: 7, warranty_months: 12, payment_terms: "Net 30", freight: "50.0000", notes: null, subtotal: "4000.00", tax_total: "720.00", grand_total: "4770.00", submitted_at: "2026-12-21T10:00:00Z", lines: [], attachments: [] },
+        latest: { version_no: 2, valid_until: "2099-03-31", delivery_days: 7, warranty_months: 12, payment_terms: "Net 30", freight: "50.0000", notes: "Ex-works Pune", subtotal: "4000.00", tax_total: "720.00", grand_total: "4770.00", submitted_at: "2026-12-21T10:00:00Z", lines: [], attachments: [] },
         history: [
           { version_no: 1, submitted_at: "2026-12-20T10:00:00Z", grand_total: "5944.10" },
           { version_no: 2, submitted_at: "2026-12-21T10:00:00Z", grand_total: "4770.00" },
@@ -349,7 +353,14 @@ test("after the RFQ closes the buyer sees each supplier's latest quote and older
   expect(within(section).getByText(/latest: version 2/i)).toBeTruthy();
   expect(within(section).getByText(/version 1/i)).toBeTruthy();
   expect(within(section).getByText("5944.10")).toBeTruthy();
-  expect(screen.getByText("Total").parentElement!.textContent).toBe("Total4770.00");
+  const shown = (label: string) => screen.getByText(label).parentElement!.textContent;
+  expect(shown("Total")).toBe("Total4770.00");
+  // Every term the supplier committed to, not only the total.
+  expect(shown("Subtotal")).toBe("Subtotal4000.00");
+  expect(shown("Tax")).toBe("Tax720.00");
+  expect(shown("Freight")).toBe("Freight50.0000");
+  expect(shown("Warranty")).toBe("Warranty12 months");
+  expect(shown("Notes")).toBe("NotesEx-works Pune");
 });
 
 test("the buyer allows one supplier to revise, with a reason", async () => {

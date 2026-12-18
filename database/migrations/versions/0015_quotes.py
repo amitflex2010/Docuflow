@@ -135,6 +135,10 @@ def upgrade() -> None:
             stamp timestamptz := now();
             sub numeric; tax numeric; changed integer;
         BEGIN
+            -- Lock the version first: a save or an upload committing now finishes before anything is read below, and one that
+            -- starts later waits here. (Each statement of this function sees what has been committed by then.)
+            PERFORM 1 FROM supplier_quote_versions
+             WHERE id = p_version AND tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid FOR UPDATE;
             SELECT ver.id, ver.tenant_id, ver.status, ver.valid_until, ver.delivery_days, ver.freight, qt.id AS quote_id,
                    qt.rfq_id, qt.supplier_id INTO v
             FROM supplier_quote_versions ver
@@ -192,6 +196,8 @@ def upgrade() -> None:
             IF TG_TABLE_NAME = 'supplier_quote_versions' THEN
                 frozen := OLD.status = 'submitted';
             ELSE
+                -- Wait behind a submit of this version, then read what it left.
+                PERFORM 1 FROM supplier_quote_versions WHERE id = OLD.version_id FOR SHARE;
                 SELECT status = 'submitted' INTO frozen FROM supplier_quote_versions WHERE id = OLD.version_id;
             END IF;
             -- A cascade from a deleted organization is not a change to a quote.
@@ -200,6 +206,7 @@ def upgrade() -> None:
         END $$""")
     op.execute("CREATE FUNCTION forbid_late_quote_line() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER "
                "SET search_path = public, pg_temp AS $$ BEGIN "
+               "PERFORM 1 FROM supplier_quote_versions WHERE id = NEW.version_id FOR SHARE; "
                "IF (SELECT status FROM supplier_quote_versions WHERE id = NEW.version_id) = 'submitted' THEN RAISE EXCEPTION 'quote_immutable'; END IF; "
                "RETURN NEW; END $$")
     for table in ("supplier_quote_versions", "supplier_quote_lines", "quote_attachments"):

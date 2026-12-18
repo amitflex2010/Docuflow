@@ -119,6 +119,22 @@ function Submitted({ version }: { version: QuoteVersion }) {
           <dd>{version.delivery_days} days</dd>
         </div>
         <div>
+          <dt>Freight</dt>
+          <dd>{version.freight}</dd>
+        </div>
+        <div>
+          <dt>Warranty</dt>
+          <dd>{version.warranty_months === null ? "not stated" : `${version.warranty_months} months`}</dd>
+        </div>
+        <div>
+          <dt>Payment</dt>
+          <dd>{version.payment_terms ?? "not stated"}</dd>
+        </div>
+        <div>
+          <dt>Notes</dt>
+          <dd>{version.notes ?? "none"}</dd>
+        </div>
+        <div>
           <dt>Subtotal</dt>
           <dd>{version.subtotal}</dd>
         </div>

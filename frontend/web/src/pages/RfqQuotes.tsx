@@ -46,6 +46,26 @@ export default function RfqQuotes({ rfq }: { rfq: Rfq }) {
                 </dd>
               </div>
               <div>
+                <dt>Subtotal</dt>
+                <dd>{q.latest.subtotal}</dd>
+              </div>
+              <div>
+                <dt>Tax</dt>
+                <dd>{q.latest.tax_total}</dd>
+              </div>
+              <div>
+                <dt>Freight</dt>
+                <dd>{q.latest.freight}</dd>
+              </div>
+              <div>
+                <dt>Warranty</dt>
+                <dd>{q.latest.warranty_months === null ? "not stated" : `${q.latest.warranty_months} months`}</dd>
+              </div>
+              <div>
+                <dt>Notes</dt>
+                <dd>{q.latest.notes ?? "none"}</dd>
+              </div>
+              <div>
                 <dt>Delivery</dt>
                 <dd>{q.latest.delivery_days} days</dd>
               </div>

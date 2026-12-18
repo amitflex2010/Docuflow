@@ -1,4 +1,6 @@
 """What the database itself enforces about supplier quotes, whatever the application code does."""
+import threading
+import time
 import uuid
 from decimal import Decimal
 
@@ -290,3 +292,68 @@ def test_the_buyers_side_sees_its_own_organizations_quotes_only(supplier_engine,
     assert len(tenant_sql(world["ta"], "select id from supplier_quote_versions")) == 1
     assert len(tenant_sql(world["tb"], "select id from supplier_quote_versions")) == 1
     assert tenant_sql(world["tb"], "select id from supplier_quote_versions where id = :v", v=version) == []
+
+
+# ---- a write and a submit at the same moment (a second tab) -------------------------------------------------------
+def in_background(work):
+    """Run `work` on another thread; returns (thread, errors)."""
+    errors: list[Exception] = []
+
+    def run():
+        try:
+            work()
+        except Exception as error:  # read by the test
+            errors.append(error)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread, errors
+
+
+def test_a_save_committing_during_submit_cannot_leave_totals_that_disagree_with_the_lines(supplier_engine, world):
+    ta, sa = world["ta"], world["sa"]
+    _quote, version = start(supplier_engine, ta, sa, world["rfq"])
+    add_line(supplier_engine, ta, sa, version, qty="10", price="100")
+    with as_supplier(supplier_engine, ta, sa) as saving:
+        saving.execute(text("update supplier_quote_versions set edit_version = 2 where id = :v"), {"v": version})
+        saving.execute(text("update supplier_quote_lines set unit_price = 999 where version_id = :v"), {"v": version})
+        thread, errors = in_background(lambda: submit(supplier_engine, ta, sa, version))
+        time.sleep(1)  # the submit is now waiting for this transaction
+        saving.commit()
+    thread.join(15)
+    assert not thread.is_alive() and not errors, errors
+    with as_supplier(supplier_engine, ta, sa) as db:
+        total = db.scalar(text("select subtotal from supplier_quote_versions where id = :v"), {"v": version})
+        price = db.scalar(text("select unit_price from supplier_quote_lines where version_id = :v"), {"v": version})
+    assert total == price * 10
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "insert into quote_attachments (tenant_id, version_id, filename, content_type, size_bytes, storage_key) values (:t, :v, 'late.pdf', 'application/pdf', 1, 'k')",
+        "insert into supplier_quote_lines (tenant_id, version_id, rfq_line_no, description, quantity, unit_price) values (:t, :v, 2, 'late', 1, 1)",
+        "delete from supplier_quote_lines where tenant_id = :t and version_id = :v",
+    ],
+)
+def test_a_write_that_arrives_during_submit_waits_and_is_then_refused_or_changes_nothing(supplier_engine, world, statement):
+    ta, sa = world["ta"], world["sa"]
+    _quote, version = start(supplier_engine, ta, sa, world["rfq"])
+    add_line(supplier_engine, ta, sa, version)
+
+    def write():
+        with as_supplier(supplier_engine, ta, sa) as db:
+            db.execute(text(statement), {"t": ta, "v": version})
+            db.commit()
+
+    with as_supplier(supplier_engine, ta, sa) as submitting:
+        submitting.execute(text("select submit_quote_version(:v)"), {"v": version})
+        thread, errors = in_background(write)
+        time.sleep(1)
+        submitting.commit()
+    thread.join(15)
+    assert not thread.is_alive()
+    with as_supplier(supplier_engine, ta, sa) as db:
+        lines = db.scalar(text("select count(*) from supplier_quote_lines where version_id = :v"), {"v": version})
+        files = db.scalar(text("select count(*) from quote_attachments where version_id = :v"), {"v": version})
+    assert (lines, files) == (1, 0), errors
