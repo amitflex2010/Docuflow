@@ -18,7 +18,7 @@ A supplier's files are read automatically up to 20 a day (a resend counts). Past
     pending --confirm--> reviewed --(a correction)--> pending
     pending or reviewed --reject--> rejected   (final)
 
-Every invoice waits for a person. Corrections record the field, the old and new value, who and when. Two people saving at once: the second is told to reload. Confirmed invoices are what order matching (the next stage) will use.
+Every invoice waits for a person. Corrections record the field, the old and new value, who and when. Two people saving at once: the second is told to reload. A confirmed invoice is matched against its order and receipts; see `matching.md`.
 
 **Cannot be confirmed:** nothing read; no order chosen; invoice number, date, supplier name or total missing; a credit note or something that is not an invoice.
 
@@ -30,7 +30,7 @@ A GSTIN check says the number is well formed, not that it is registered. Nothing
 
 ## The supplier sees
 
-Received, Being checked, Accepted (with invoice number and total) or Rejected (with the reason).
+Received, Being checked, Accepted (with invoice number and total, once confirmed and matched) or Rejected (with the reason).
 
 ## Who may do what
 

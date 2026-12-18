@@ -1,17 +1,18 @@
 """Celery worker: celery -A app.worker.celery_app worker -B"""
 import uuid
+from types import SimpleNamespace
 
 from sqlalchemy import text
 
 from app.core import queue
 from app.core.config import settings
-from app.core.db import SessionLocal
+from app.core.db import SessionLocal, set_context
 from app.core.logging import configure_logging
 from app.core.queue import celery_app
 from app.processing.extractor import OpenAIExtractor
-from app.processing import explain, quote_pipeline
+from app.processing import explain, match_explain, quote_pipeline
 from app.processing.pipeline import process_job
-from app.services import po_mail, rfq_mail, rfqs
+from app.services import matching, po_mail, rfq_mail, rfqs
 from app.services.storage import get_storage
 
 configure_logging()
@@ -32,6 +33,25 @@ celery_app.conf.update(
         "send-delivery-alerts": {"task": "send_delivery_alerts", "schedule": 3600.0},
     },
 )
+
+
+@celery_app.task(name="match_order", ignore_result=True)
+def match_order(tenant_id: str, order_id: str) -> None:
+    """The supplier's side cannot match: its database role sees no invoices."""
+    with SessionLocal() as db:
+        set_context(db, tenant_id=uuid.UUID(tenant_id))
+        matching.lock_and_rematch(SimpleNamespace(db=db, tenant_id=uuid.UUID(tenant_id)), uuid.UUID(order_id))
+        db.commit()
+
+
+@celery_app.task(name="explain_match", ignore_result=True)
+def explain_match(tenant_id: str, explanation_id: str) -> None:
+    match_explain.run(
+        uuid.UUID(tenant_id),
+        uuid.UUID(explanation_id),
+        extractor=OpenAIExtractor(settings.openai_api_key, settings.openai_model),
+        enqueue=queue.enqueue_match_explanation,
+    )
 
 
 @celery_app.task(name="process_document", ignore_result=True)

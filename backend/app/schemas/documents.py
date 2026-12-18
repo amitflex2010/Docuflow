@@ -42,6 +42,7 @@ class DocumentOut(Model):
     supplier_name: str | None = None
     order_number: str | None = None
     possible_duplicate: bool = False
+    match_status: str | None = None
 
 
 class JobOut(Model):
@@ -63,6 +64,8 @@ class ItemOut(Model):
     discount: Decimal | None
     tax_rate: Decimal | None
     line_total: Decimal | None
+    order_line: int | None = None
+    is_freight: bool = False
 
 
 class InvoiceOut(Model):
@@ -131,6 +134,50 @@ class OrderChoice(Model):
     supplier_name: str
 
 
+class OrderLineOut(Model):
+    line_no: int
+    description: str
+    unit: str | None
+    quantity: Decimal
+    price: Decimal
+
+
+class PairOut(Model):
+    order_line: int | None
+    freight: bool
+
+
+class ExceptionOut(Model):
+    id: uuid.UUID
+    type: str
+    line: int
+    message: str
+    acceptable: bool
+    team: str
+    status: str
+    decided_note: str | None
+
+
+class StatementOut(Model):
+    text: str
+    cites: list[str]
+
+
+class ExplanationOut(Model):
+    status: str
+    statements: list[StatementOut]
+    error: str | None
+
+
+class MatchOut(Model):
+    explanation: ExplanationOut | None
+    status: str | None
+    matched_at: datetime | None
+    order_lines: list[OrderLineOut]
+    pairs: list[PairOut]
+    exceptions: list[ExceptionOut]
+
+
 class DocumentDetail(Model):
     document: DocumentOut
     jobs: list[JobOut]
@@ -140,6 +187,7 @@ class DocumentDetail(Model):
     original: dict | None
     changes: list[ChangeOut]
     reading: ReadingOut | None
+    match: MatchOut | None
 
 
 class FileLink(BaseModel):
@@ -161,6 +209,8 @@ class ItemIn(BaseModel):
     discount: Money | None = None
     tax_rate: Annotated[Decimal, Field(max_digits=7, decimal_places=4)] | None = None
     line_total: Money | None = None
+    order_line: int | None = None
+    is_freight: bool = False
 
 
 class InvoiceIn(BaseModel):

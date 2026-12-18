@@ -15,7 +15,8 @@ from app.processing.invoice_checks import check
 from app.processing.schema import to_currency, to_gstin, to_unit
 
 INDIA = timezone(timedelta(hours=5, minutes=30))
-ITEM_FIELDS = ("description", "hsn_sac", "quantity", "unit", "unit_price", "discount", "tax_rate", "line_total")
+ITEM_FIELDS = ("description", "hsn_sac", "quantity", "unit", "unit_price", "discount", "tax_rate", "line_total",
+               "order_line", "is_freight")
 BEING_READ = ("queued", "processing")
 
 
@@ -90,7 +91,7 @@ def _invoice(context: TenantContext, document_id: uuid.UUID) -> Invoice | None:
     return context.db.scalar(select(Invoice).where(Invoice.tenant_id == context.tenant_id, Invoice.document_id == document_id))
 
 
-def _items(context: TenantContext, invoice: Invoice | None) -> list[dict]:
+def items_of(context: TenantContext, invoice: Invoice | None) -> list[dict]:
     if invoice is None:
         return []
     found = context.db.scalars(
@@ -117,7 +118,7 @@ def _checks(context: TenantContext, document: Document) -> list[dict]:
     if document.supplier_id:
         supplier = context.db.scalar(select(Supplier).where(Supplier.tenant_id == context.tenant_id, Supplier.id == document.supplier_id))
     return check(
-        None if invoice is None else _values(invoice), _items(context, invoice),
+        None if invoice is None else _values(invoice), items_of(context, invoice),
         order_number=order.number if order else None, order_cancelled=bool(order and order.status == "cancelled"),
         master_gstin=supplier.gstin if supplier else None,
         duplicates=duplicates(context, [document.id]).get(document.id, []), today=datetime.now(INDIA).date(),
@@ -137,6 +138,7 @@ def _cost(extraction: Extraction) -> str | None:
 
 def extras(context: TenantContext, document: Document) -> dict:
     """What the review screen needs beside the file and the values."""
+    from app.services import matching  # matching reads this module, so the import waits until it is needed
     order = _order(context, document.order_id)
     supplier = _names(context, Supplier, Supplier.name, [document.supplier_id]).get(document.supplier_id)
     extraction = context.db.scalar(select(Extraction).where(Extraction.tenant_id == context.tenant_id, Extraction.document_id == document.id))
@@ -155,16 +157,29 @@ def extras(context: TenantContext, document: Document) -> dict:
                    "supplier_name": supplier, "source": document.source},
         "checks": _checks(context, document),
         "original": extraction.raw.get("fields") if extraction else None,
+        "match": matching.view(context, document),
         "changes": [{"field": c.field, "before": c.before, "after": c.after, "by": name, "at": c.created_at} for c, name in changes],
         "reading": reading,
     }
 
 
-def _locked(context: TenantContext, document_id: uuid.UUID, edit_version: int) -> Document | None:
-    """The document, locked, if it is still as the person saw it and may be changed."""
-    document = context.db.scalar(
-        select(Document).where(Document.tenant_id == context.tenant_id, Document.id == document_id).with_for_update()
-    )
+def _lock_orders(context: TenantContext, ids) -> None:
+    """Orders are locked before any document, always in the same order, so two changes cannot deadlock."""
+    wanted = sorted({i for i in ids if i})
+    if wanted:
+        context.db.execute(select(PurchaseOrder.id).where(
+            PurchaseOrder.tenant_id == context.tenant_id, PurchaseOrder.id.in_(wanted))
+            .order_by(PurchaseOrder.id).with_for_update())
+
+
+def _locked(context: TenantContext, document_id: uuid.UUID, edit_version: int, new_order=None) -> Document | None:
+    """The document, locked with its order, if it is still as the person saw it and may be changed."""
+    where = (Document.tenant_id == context.tenant_id, Document.id == document_id)
+    old = context.db.scalar(select(Document.order_id).where(*where))
+    _lock_orders(context, [old, new_order])
+    document = context.db.scalar(select(Document).where(*where).with_for_update().execution_options(populate_existing=True))
+    if document is not None and document.order_id != old:
+        raise Conflict(STALE)
     if document is None:
         return None
     if document.status in BEING_READ:
@@ -219,11 +234,16 @@ def _link(context: TenantContext, document: Document, order_id: uuid.UUID | None
 
 def save(context: TenantContext, document_id: uuid.UUID, body: dict) -> bool:
     """Replace the invoice's values with the ones given, recording each that differs. False if there is no such document."""
-    document = _locked(context, document_id, body.pop("edit_version"))
+    from app.services import matching
+
+    document = _locked(context, document_id, body.pop("edit_version"), new_order=body.get("order_id"))
     if document is None:
         return False
+    before_order = document.order_id
     changed = _link(context, document, body.pop("order_id"))
     items = [_clean(item) for item in body.pop("items")]
+    if before_order and before_order != document.order_id:  # the pairing named lines of the other order
+        items = [item | {"order_line": None} for item in items]
     values = _clean(body)
 
     invoice = _invoice(context, document_id)
@@ -239,7 +259,7 @@ def save(context: TenantContext, document_id: uuid.UUID, body: dict) -> bool:
             _record(context, document_id, name, before, value)
             setattr(invoice, name, value)
             changed = True
-    old_items = _items(context, invoice)
+    old_items = items_of(context, invoice)
     if old_items != items:
         _record(context, document_id, "items", old_items, items)
         context.db.execute(delete(InvoiceItem).where(InvoiceItem.tenant_id == context.tenant_id, InvoiceItem.invoice_id == invoice.id))
@@ -252,6 +272,8 @@ def save(context: TenantContext, document_id: uuid.UUID, body: dict) -> bool:
         # What was confirmed is no longer what is there.
         document.review_status, document.review_note, document.reviewed_by, document.reviewed_at = "pending", None, None, None
         _audit(context, "invoice.corrected", document_id)
+        for order_id in {before_order, document.order_id}:
+            matching.rematch(context, order_id)
     context.db.commit()
     return True
 
@@ -261,6 +283,10 @@ def _decide(context: TenantContext, document: Document, status: str, note: str |
     document.reviewed_by, document.reviewed_at = context.user_id, func.now()
     document.edit_version += 1
     _audit(context, "invoice.confirmed" if status == "reviewed" else "invoice.rejected", document.id)
+    from app.services import matching
+
+    context.db.flush()
+    matching.rematch(context, document.order_id)
     context.db.commit()
 
 
@@ -278,6 +304,21 @@ def confirm(context: TenantContext, document_id: uuid.UUID, edit_version: int, n
     if found and note is None:
         raise Invalid("Add a note saying why this can be accepted: " + " ".join(issue["message"] for issue in found))
     _decide(context, document, "reviewed", note)
+    return True
+
+
+def match_again(context: TenantContext, document_id: uuid.UUID) -> bool:
+    from app.services import matching
+
+    where = (Document.tenant_id == context.tenant_id, Document.id == document_id)
+    found = context.db.execute(select(Document.order_id, Document.review_status).where(*where)).first()
+    if found is None:
+        return False
+    if found.review_status != "reviewed":
+        raise Conflict("Only a confirmed invoice is matched.")
+    matching.lock_and_rematch(context, found.order_id)
+    _audit(context, "invoice.matched", document_id)
+    context.db.commit()
     return True
 
 

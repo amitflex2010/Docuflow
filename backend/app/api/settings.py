@@ -5,8 +5,8 @@ from app.api.deps import TenantContext, require
 from app.schemas.awards import AwardPolicy
 from app.schemas.comparison import CriteriaIn, Criterion
 from app.schemas.purchase_orders import OrderPolicy
-from app.schemas.settings import SettingsIn, SettingsOut
-from app.services import awards, evaluations, purchase_orders, settings as org_settings
+from app.schemas.settings import MatchPolicyIn, MatchPolicyOut, SettingsIn, SettingsOut
+from app.services import awards, evaluations, match_policy, purchase_orders, rfqs, settings as org_settings
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -57,3 +57,16 @@ def read_order_policy(context: TenantContext = Depends(require("settings.manage"
 @router.put("/order-policy", response_model=OrderPolicy)
 def replace_order_policy(body: OrderPolicy, context: TenantContext = Depends(require("settings.manage"))):
     return saved(lambda: purchase_orders.replace_policy(context, body.model_dump()))
+
+
+@router.get("/match-policy", response_model=MatchPolicyOut)
+def read_match_policy(context: TenantContext = Depends(require("members.read"))):
+    return match_policy.read(context)
+
+
+@router.put("/match-policy", response_model=MatchPolicyOut)
+def replace_match_policy(body: MatchPolicyIn, context: TenantContext = Depends(require("settings.manage"))):
+    try:
+        return match_policy.update(context, body.model_dump())
+    except rfqs.Invalid as error:
+        raise HTTPException(422, error.message)

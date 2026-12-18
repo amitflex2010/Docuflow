@@ -88,6 +88,7 @@ class Document(Base):
     reviewed_by: Mapped[uuid.UUID | None]
     reviewed_at: Mapped[datetime | None]
     edit_version: Mapped[int] = mapped_column(server_default="1")
+    match_status: Mapped[str | None]
 
 
 class DocumentPage(Base):
@@ -171,6 +172,17 @@ class InvoiceChange(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class MatchPolicy(Base):
+    __tablename__ = "match_policies"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(server_default="1")
+    mode: Mapped[str]
+    quantity_pct: Mapped[Decimal] = mapped_column(Numeric(6, 3))
+    price_pct: Mapped[Decimal] = mapped_column(Numeric(6, 3))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    categories: Mapped[Any] = mapped_column(JSONB)
+
+
 class InvoiceItem(Base):
     __tablename__ = "invoice_items"
     tenant_id: Mapped[uuid.UUID]
@@ -184,6 +196,83 @@ class InvoiceItem(Base):
     discount: Mapped[Decimal | None] = mapped_column(Money)
     tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(7, 4))
     line_total: Mapped[Decimal | None] = mapped_column(Money)
+    order_line: Mapped[int | None]
+    is_freight: Mapped[bool] = mapped_column(server_default="false")
+
+
+class MatchResult(Base):
+    """What one matching compared and concluded. Added to, never edited."""
+
+    __tablename__ = "match_results"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    status: Mapped[str]
+    policy_version: Mapped[int]
+    input_hash: Mapped[str]
+    snapshot: Mapped[Any] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MatchException(Base):
+    __tablename__ = "match_exceptions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    key: Mapped[str]
+    type: Mapped[str]
+    line: Mapped[int]
+    message: Mapped[str]
+    acceptable: Mapped[bool]
+    team: Mapped[str]
+    fingerprint: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="open")
+    decided_by: Mapped[uuid.UUID | None]
+    decided_note: Mapped[str | None]
+    decided_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ExceptionNote(Base):
+    """A note, an assignment or an acceptance on a difference, with any evidence. Added to, never edited."""
+
+    __tablename__ = "exception_notes"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    exception_id: Mapped[uuid.UUID]
+    user_id: Mapped[uuid.UUID | None]
+    kind: Mapped[str]
+    note: Mapped[str]
+    filename: Mapped[str | None]
+    content_type: Mapped[str | None]
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    storage_key: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class MatchExplanation(Base):
+    __tablename__ = "match_explanations"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    payload: Mapped[dict] = mapped_column(JSONB)
+    payload_hash: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    statements: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    dropped: Mapped[int] = mapped_column(server_default="0")
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+    model: Mapped[str | None]
+    prompt_version: Mapped[str | None]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    duration_ms: Mapped[int | None]
+    error: Mapped[str | None]
+    locked_until: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class EmailToken(Base):

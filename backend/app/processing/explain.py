@@ -106,42 +106,42 @@ def verify(statements: list[Statement], fields: dict) -> tuple[list[dict], int]:
     return kept, len(statements) - len(kept)
 
 
-def run(tenant_id: uuid.UUID, explanation_id: uuid.UUID, *, extractor, enqueue) -> str:
+def run(tenant_id: uuid.UUID, explanation_id: uuid.UUID, *, extractor, enqueue,
+        row=EvaluationExplanation, instructions: str = INSTRUCTIONS) -> str:
     """Safe to deliver more than once. Returns the new status, or "skipped"."""
-    claim = _claim(tenant_id, explanation_id)
+    claim = _claim(row, tenant_id, explanation_id)
     if claim is None:
         return "skipped"
     attempt, fields = claim
     if attempt > MAX_ATTEMPTS:
-        return _finish(tenant_id, explanation_id, attempt, status="failed", error=ABANDONED)
+        return _finish(row, tenant_id, explanation_id, attempt, status="failed", error=ABANDONED)
     try:
         started = time.perf_counter()
-        result = extractor.extract(json.dumps(fields, ensure_ascii=False), Explanation, INSTRUCTIONS, UNUSABLE)
+        result = extractor.extract(json.dumps(fields, ensure_ascii=False), Explanation, instructions, UNUSABLE)
         kept, dropped = verify(result.data.statements, fields)
         return _finish(
-            tenant_id, explanation_id, attempt, status="ready", statements=kept, dropped=dropped, raw=result.raw,
+            row, tenant_id, explanation_id, attempt, status="ready", statements=kept, dropped=dropped, raw=result.raw,
             model=result.model, prompt_version=PROMPT_VERSION, input_tokens=result.input_tokens,
             output_tokens=result.output_tokens, duration_ms=round((time.perf_counter() - started) * 1000),
         )
     except TransientError as error:
         if attempt < MAX_ATTEMPTS:
-            status = _finish(tenant_id, explanation_id, attempt, status="queued", error=str(error))
+            status = _finish(row, tenant_id, explanation_id, attempt, status="queued", error=str(error))
             if status == "queued":
                 enqueue(tenant_id, explanation_id, countdown=30 * 2**attempt)
             return status
-        return _finish(tenant_id, explanation_id, attempt, status="failed", error=str(error))
+        return _finish(row, tenant_id, explanation_id, attempt, status="failed", error=str(error))
     except PermanentError as error:
-        return _finish(tenant_id, explanation_id, attempt, status="failed", error=str(error))
+        return _finish(row, tenant_id, explanation_id, attempt, status="failed", error=str(error))
     except NotConfigured:
         logger.warning("explanation is not set up", extra={"fields": {"explanation_id": str(explanation_id)}})
-        return _finish(tenant_id, explanation_id, attempt, status="failed", error=NOT_SET_UP)
+        return _finish(row, tenant_id, explanation_id, attempt, status="failed", error=NOT_SET_UP)
     except Exception:
         logger.exception("explanation failed", extra={"fields": {"explanation_id": str(explanation_id)}})
-        return _finish(tenant_id, explanation_id, attempt, status="failed", error=UNEXPECTED)
+        return _finish(row, tenant_id, explanation_id, attempt, status="failed", error=UNEXPECTED)
 
 
-def _claim(tenant_id, explanation_id):
-    row = EvaluationExplanation
+def _claim(row, tenant_id, explanation_id):
     with SessionLocal() as db, db.begin():
         set_context(db, tenant_id=tenant_id)
         claimed = db.execute(
@@ -157,11 +157,11 @@ def _claim(tenant_id, explanation_id):
         return None if claimed is None else (claimed.attempts, claimed.payload)
 
 
-def _finish(tenant_id, explanation_id, attempt, *, status, error=None, **values) -> str:
+def _finish(table, tenant_id, explanation_id, attempt, *, status, error=None, **values) -> str:
     """Write the outcome, if this attempt still owns the row."""
     with SessionLocal() as db, db.begin():
         set_context(db, tenant_id=tenant_id)
-        row = db.scalar(select(EvaluationExplanation).where(EvaluationExplanation.id == explanation_id).with_for_update())
+        row = db.scalar(select(table).where(table.tenant_id == tenant_id, table.id == explanation_id).with_for_update())
         if row is None or row.status != "processing" or row.attempts != attempt:
             return "skipped"
         row.status, row.error, row.locked_until, row.updated_at = status, error, None, func.now()

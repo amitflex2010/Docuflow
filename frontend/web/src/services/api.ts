@@ -51,6 +51,7 @@ export const api = {
 };
 
 export type DocumentRow = {
+  match_status?: string | null;
   id: string;
   filename: string;
   status: string;
@@ -74,6 +75,8 @@ export type Item = {
   discount: string | null;
   tax_rate: string | null;
   line_total: string | null;
+  order_line?: number | null;
+  is_freight?: boolean;
 };
 export type Invoice = { items: Item[] } & Record<string, unknown>;
 export type Review = {
@@ -85,7 +88,16 @@ export type Review = {
   supplier_name: string | null;
   source: "internal" | "portal";
 };
+export type Match = {
+  status: "matched" | "approved" | "exception" | null;
+  matched_at: string | null;
+  explanation: { status: string; statements: { text: string; cites: string[] }[]; error: string | null } | null;
+  order_lines: { line_no: number; description: string; unit: string | null; quantity: string; price: string }[];
+  pairs: { order_line: number | null; freight: boolean }[];
+  exceptions: { id: string; type: string; line: number; message: string; acceptable: boolean; team: string; status: string; decided_note: string | null }[];
+};
 export type DocumentDetail = {
+  match?: Match | null;
   document: DocumentRow;
   jobs: Job[];
   invoice: Invoice | null;
@@ -692,4 +704,33 @@ export const orderApi = {
   notices: (id: string) => request<Notice[]>("GET", `/purchase-orders/${id}/notices`),
   policy: () => request<OrderPolicy>("GET", "/settings/order-policy"),
   savePolicy: (policy: OrderPolicy) => request<OrderPolicy>("PUT", "/settings/order-policy", policy),
+};
+
+export type MatchItem = {
+  id: string; type: string; line: number; message: string; team: string; status: string; acceptable: boolean; can_accept: boolean;
+  fingerprint: string; decided_note: string | null; created_at: string; order_number: string; supplier_name: string;
+  invoice_number: string | null; document_id: string | null; filename: string | null;
+};
+export type MatchItemDetail = MatchItem & {
+  notes: { id: string; kind: string; note: string; filename: string | null; by: string | null; at: string }[];
+};
+export type MatchRule = { mode: string; quantity_pct: string; price_pct: string };
+export type MatchPolicy = MatchRule & { version?: number; amount: string; categories: (MatchRule & { category_id: string })[] };
+
+export const matchApi = {
+  again: (documentId: string) => request<DocumentDetail>("POST", `/documents/${documentId}/match`),
+  explain: (documentId: string) => request<DocumentDetail>("POST", `/documents/${documentId}/match/explanation`),
+  queue: (all: boolean) => request<MatchItem[]>("GET", `/exceptions${all ? "?all=true" : ""}`),
+  exception: (id: string) => request<MatchItemDetail>("GET", `/exceptions/${id}`),
+  note: (id: string, note: string, file?: File) => {
+    const form = new FormData();
+    form.append("note", note);
+    if (file) form.append("file", file);
+    return request<MatchItemDetail>("POST", `/exceptions/${id}/notes`, form);
+  },
+  noteFile: (id: string, noteId: string) => request<{ url: string }>("GET", `/exceptions/${id}/notes/${noteId}/file`),
+  assign: (id: string, team: string) => request<MatchItemDetail>("POST", `/exceptions/${id}/assign`, { team }),
+  accept: (id: string, body: { note: string; fingerprint: string }) => request<MatchItemDetail>("POST", `/exceptions/${id}/accept`, body),
+  policy: () => request<MatchPolicy>("GET", "/settings/match-policy"),
+  savePolicy: (policy: MatchPolicy) => request<MatchPolicy>("PUT", "/settings/match-policy", policy),
 };
