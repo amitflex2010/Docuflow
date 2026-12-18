@@ -1,10 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import TenantContext, require
 from app.api.rfqs import guarded
 from app.schemas import purchase_orders as s
+from app.services import approvals
 from app.services import purchase_orders as orders
 
 router = APIRouter(prefix="/api/v1/purchase-orders", tags=["purchase orders"])
@@ -33,3 +34,11 @@ def read(order_id: uuid.UUID, context: TenantContext = Depends(can_read)):
 @router.put("/{order_id}/draft", response_model=s.OrderOut)
 def update_draft(order_id: uuid.UUID, body: s.DraftIn, context: TenantContext = Depends(can_manage)):
     return guarded(lambda: orders.update_draft(context, order_id, body.model_dump()))
+
+
+@router.post("/{order_id}/submit", response_model=s.OrderOut)
+def submit(order_id: uuid.UUID, context: TenantContext = Depends(can_manage)):
+    try:
+        return guarded(lambda: orders.submit(context, order_id))
+    except approvals.NoApprover:
+        raise HTTPException(409, "Nobody else can approve this order. Give another person a role that can approve it.")

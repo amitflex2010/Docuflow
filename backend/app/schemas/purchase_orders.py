@@ -84,4 +84,9 @@ class OrderItem(BaseModel):
 
 
 class OrderOut(OrderItem):
+    differences: list[str]
     versions: list[VersionOut]
+
+
+class OrderPolicy(BaseModel):
+    approve_every_order: bool

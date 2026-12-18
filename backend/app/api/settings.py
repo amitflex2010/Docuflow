@@ -4,8 +4,9 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import TenantContext, require
 from app.schemas.awards import AwardPolicy
 from app.schemas.comparison import CriteriaIn, Criterion
+from app.schemas.purchase_orders import OrderPolicy
 from app.schemas.settings import SettingsIn, SettingsOut
-from app.services import awards, evaluations, settings as org_settings
+from app.services import awards, evaluations, purchase_orders, settings as org_settings
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -46,3 +47,13 @@ def read_award_policy(context: TenantContext = Depends(require("settings.manage"
 @router.put("/award-policy", response_model=AwardPolicy)
 def replace_award_policy(body: AwardPolicy, context: TenantContext = Depends(require("settings.manage"))):
     return saved(lambda: awards.replace_policy(context, body.model_dump()))
+
+
+@router.get("/order-policy", response_model=OrderPolicy)
+def read_order_policy(context: TenantContext = Depends(require("settings.manage"))):
+    return purchase_orders.read_policy(context)
+
+
+@router.put("/order-policy", response_model=OrderPolicy)
+def replace_order_policy(body: OrderPolicy, context: TenantContext = Depends(require("settings.manage"))):
+    return saved(lambda: purchase_orders.replace_policy(context, body.model_dump()))

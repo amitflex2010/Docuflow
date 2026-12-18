@@ -162,7 +162,7 @@ def _total(requisition_id):
 
 def inbox(context: TenantContext) -> list[dict]:
     """Pending requisitions and awards this person may act on, never their own."""
-    from app.services import awards  # awards builds on this module
+    from app.services import awards, purchase_orders  # both build on this module
 
     rows = context.db.execute(
         select(ApprovalTask, Requisition, _total(Requisition.id).label("total"))
@@ -178,7 +178,7 @@ def inbox(context: TenantContext) -> list[dict]:
     ).all()
     roles_by_user = _member_roles(context)
     rows = [row for row in rows if _may_take(context, row[0], roles_by_user)]
-    return awards.inbox(context) + [
+    return awards.inbox(context) + purchase_orders.inbox(context) + [
         {
             "task_id": task.id,
             "step_no": task.step_no,
@@ -212,9 +212,10 @@ def decide(context: TenantContext, task_id: uuid.UUID, action: str, reason: str 
     )
     reason = (reason or "").strip() or None
     if instance.object_type != REQUISITION:
-        from app.services import awards
+        from app.services import awards, purchase_orders
 
-        return awards.decide(context, task, instance, action, reason)
+        handlers = {awards.OBJECT: awards.decide, purchase_orders.OBJECT: purchase_orders.decide}
+        return handlers[instance.object_type](context, task, instance, action, reason)
     requisition = context.db.scalar(
         select(Requisition).where(Requisition.tenant_id == context.tenant_id, Requisition.id == instance.object_id).with_for_update()
     )

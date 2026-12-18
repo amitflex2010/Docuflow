@@ -685,6 +685,8 @@ class PurchaseOrderVersion(Base):
     total: Mapped[Decimal]
     change_reason: Mapped[str | None]
     edit_version: Mapped[int] = mapped_column(server_default="1")
+    submitted_by: Mapped[uuid.UUID | None]
+    submitted_at: Mapped[datetime | None]
     pdf_storage_key: Mapped[str | None]
     sent_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

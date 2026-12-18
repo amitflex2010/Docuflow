@@ -1,30 +1,42 @@
 """Purchase orders: one per winning supplier of an approved award, copied from it and never re-derived.
 Every path that changes an order locks its row first; creating from an award locks the RFQ row first."""
+import json
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from app.api.deps import TenantContext
+from app.core.permissions import roles_granting
 from app.models.tables import (
+    ApprovalInstance,
+    ApprovalPolicy,
+    ApprovalTask,
     AuditLog,
     PurchaseOrder,
     PurchaseOrderLine,
     PurchaseOrderVersion,
+    Rfq,
     Supplier,
     SupplierAward,
     SupplierAwardLine,
     SupplierQuoteLine,
     SupplierQuoteVersion,
     Tenant,
+    TenantUser,
 )
-from app.services import rfqs
+from app.services import approvals, awards, comparison, rfqs
 from app.services import settings as org_settings
 from app.services.masters import Missing
 from app.services.quote_math import line_net, money, totals
 
 PAGE = 50
+OBJECT = "purchase_order"
+APPROVE = "purchase_orders.approve"
+POLICY_DEFAULT = {"approve_every_order": False}
+DEFAULT_STEPS = [{"step": 1, "approver": "anyone", "permission": APPROVE, **POLICY_DEFAULT}]
 
 
 def receivable(order: PurchaseOrder) -> bool:
@@ -99,7 +111,7 @@ def view(context: TenantContext, order_id: uuid.UUID) -> dict:
     ).all()
     name = context.db.scalar(select(Supplier.name).where(Supplier.tenant_id == context.tenant_id, Supplier.id == order.supplier_id))
     shown = next(v for v in versions if v.version_no == order.current_version)
-    return {**_item(order, shown, name), "versions": [_version_out(context, v) for v in versions]}
+    return {**_item(order, shown, name), "differences": differences(context, order), "versions": [_version_out(context, v) for v in versions]}
 
 
 def list_all(context: TenantContext, status: str | None, supplier_id: uuid.UUID | None, page: int) -> list[dict]:
@@ -223,3 +235,151 @@ def update_draft(context: TenantContext, order_id: uuid.UUID, values: dict) -> d
     _audit(context, "order.changed", order, version=version.version_no)
     context.db.commit()
     return view(context, order.id)
+
+
+def policy(context: TenantContext) -> ApprovalPolicy:
+    return approvals._policy(context, OBJECT, DEFAULT_STEPS)
+
+
+def read_policy(context: TenantContext) -> dict:
+    step = policy(context).steps[0]
+    context.db.commit()
+    return {key: step[key] for key in POLICY_DEFAULT}
+
+
+def replace_policy(context: TenantContext, values: dict) -> dict:
+    current_policy = policy(context)
+    before = {key: current_policy.steps[0][key] for key in POLICY_DEFAULT}
+    current_policy.active = False
+    context.db.add(ApprovalPolicy(tenant_id=context.tenant_id, object_type=OBJECT, version=current_policy.version + 1,
+                                  steps=[{**current_policy.steps[0], **values}]))
+    context.db.add(AuditLog(tenant_id=context.tenant_id, user_id=context.user_id, action="order_policy.changed",
+                            detail={"before": before, "after": values}))
+    context.db.commit()
+    return values
+
+
+def _number(value) -> str:
+    return f"{value.normalize():f}"
+
+
+def differences(context: TenantContext, order: PurchaseOrder) -> list[str]:
+    """What the current version says that the approved award and its quote did not, in words."""
+    version = current(context, order)
+    awarded = context.db.scalars(
+        select(SupplierAwardLine).where(
+            SupplierAwardLine.tenant_id == context.tenant_id, SupplierAwardLine.award_id == order.award_id,
+            SupplierAwardLine.supplier_id == order.supplier_id,
+        ).order_by(SupplierAwardLine.rfq_line_no)
+    ).all()
+    quote = context.db.scalar(select(SupplierQuoteVersion).where(
+        SupplierQuoteVersion.tenant_id == context.tenant_id, SupplierQuoteVersion.id == awarded[0].version_id))
+    rfq = context.db.scalar(select(Rfq).where(Rfq.tenant_id == context.tenant_id, Rfq.id == order.rfq_id))
+    ordered = {line.rfq_line_no: line for line in lines_of(context, version.id)}
+    found = []
+    if quote.valid_until < comparison.today():
+        found.append(f"The quoted prices were valid until {quote.valid_until:%d %b %Y}.")
+    for number, agreed in enumerate(awarded, start=1):
+        line = ordered.get(agreed.rfq_line_no)
+        if line is None:
+            found.append(f"Line {number} of the award was left out.")
+            continue
+        for key, name in (("quantity", "quantity"), ("unit_price", "unit price"), ("discount_pct", "discount"), ("tax_rate", "tax")):
+            if getattr(line, key) != getattr(agreed, key):
+                found.append(f"Line {line.line_no}: {name} changed from {_number(getattr(agreed, key))} to {_number(getattr(line, key))}.")
+    if version.freight != quote.freight:
+        found.append(f"Freight changed from {money(quote.freight)} to {money(version.freight)}.")
+    for name, agreed, now in (("Payment terms", quote.payment_terms or rfq.payment_terms, version.payment_terms),
+                              ("Delivery terms", rfq.delivery_terms, version.delivery_terms)):
+        if (agreed or "") != (now or ""):
+            found.append(f"{name} changed.")
+    return found
+
+
+def _draft_status(order: PurchaseOrder) -> str:
+    return "revision_pending" if order.sent_version else "draft"
+
+
+def submit(context: TenantContext, order_id: uuid.UUID) -> dict:
+    order, version = draft(context, order_id)
+    if not version.delivery_address.strip():
+        raise rfqs.Invalid("Add a delivery address. You can set your organization's address in Settings.")
+    active = policy(context)
+    changed = differences(context, order)
+    version.submitted_by, version.submitted_at = context.user_id, context.db.scalar(select(func.now()))
+    if not changed and not active.steps[0]["approve_every_order"]:
+        version.status = order.status = "approved"
+        _audit(context, "order.approved", order, version=version.version_no, by="matches_award")
+        context.db.commit()
+        return view(context, order.id)
+    limit = awards.policy(context).steps[0]["high_value_threshold"]
+    permission = awards.APPROVE_HIGH if version.total > Decimal(limit) else APPROVE
+    others = context.db.scalar(
+        select(func.count()).select_from(TenantUser).where(
+            TenantUser.tenant_id == context.tenant_id, TenantUser.user_id != context.user_id,
+            TenantUser.roles.overlap(roles_granting(permission, "approvals.read")),
+        )
+    )
+    if not others:
+        context.db.rollback()
+        raise approvals.NoApprover
+    version.status = order.status = "approval_pending"
+    instance = ApprovalInstance(id=uuid.uuid4(), tenant_id=context.tenant_id, object_type=OBJECT, object_id=version.id,
+                                policy_id=active.id, policy_version=active.version)
+    context.db.add(instance)
+    context.db.flush()
+    context.db.add(ApprovalTask(tenant_id=context.tenant_id, instance_id=instance.id, step_no=1, assignee_permission=permission))
+    _audit(context, "order.submitted", order, version=version.version_no, differences=len(changed))
+    context.db.commit()
+    return view(context, order.id)
+
+
+def decide(context: TenantContext, task: ApprovalTask, instance: ApprovalInstance, action: str, reason: str | None) -> list[dict]:
+    """The caller holds the task row."""
+    version = context.db.scalar(select(PurchaseOrderVersion).where(
+        PurchaseOrderVersion.tenant_id == context.tenant_id, PurchaseOrderVersion.id == instance.object_id))
+    order = find(context, version.order_id, lock=True)
+    context.db.refresh(version)
+    if version.submitted_by == context.user_id or task.assignee_permission not in context.permissions:
+        raise approvals.Forbidden
+    if task.status != "pending" or version.status != "approval_pending" or order.status != "approval_pending":
+        raise approvals.WrongState
+    if action != "approve" and reason is None:
+        raise approvals.ReasonRequired
+    outcome = approvals.OUTCOMES[action][0]
+    now = context.db.scalar(select(func.now()))
+    task.status, task.decided_by, task.decided_at, task.reason = outcome, context.user_id, now, reason
+    instance.status, instance.decided_at = outcome, now
+    if action == "approve":
+        version.status = order.status = "approved"
+    else:
+        version.status, order.status = "draft", _draft_status(order)
+    _audit(context, f"order.{outcome}", order, version=version.version_no, reason=reason)
+    context.db.commit()
+    return []
+
+
+def inbox(context: TenantContext) -> list[dict]:
+    """Orders waiting for this person, never ones they sent for approval."""
+    rows = context.db.execute(
+        select(ApprovalTask, PurchaseOrderVersion, PurchaseOrder, Supplier.name)
+        .join(ApprovalInstance, ApprovalInstance.id == ApprovalTask.instance_id)
+        .join(PurchaseOrderVersion, PurchaseOrderVersion.id == ApprovalInstance.object_id)
+        .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderVersion.order_id)
+        .join(Supplier, Supplier.id == PurchaseOrder.supplier_id)
+        .where(
+            ApprovalTask.tenant_id == context.tenant_id, ApprovalTask.status == "pending",
+            ApprovalInstance.object_type == OBJECT, ApprovalTask.assignee_permission.in_(sorted(context.permissions)),
+            PurchaseOrderVersion.submitted_by != context.user_id,
+        )
+        .order_by(ApprovalTask.created_at)
+    ).all()
+    return [
+        {
+            "task_id": task.id, "step_no": task.step_no, "object_type": OBJECT, "object_id": version.id, "order_id": order.id,
+            "rfq_id": order.rfq_id, "number": order.number, "title": name, "requester_id": version.submitted_by,
+            "total_estimate": f"{version.total:.2f}", "submitted_at": version.submitted_at,
+            "differences": differences(context, order),
+        }
+        for task, version, order, name in rows
+    ]
