@@ -38,4 +38,4 @@ Received, Being checked, Accepted (with invoice number and total) or Rejected (w
 
 ## Cost
 
-Each reading records the model, instruction version, tokens and time. To show cost, set `AI_INPUT_USD_PER_MTOK` and `AI_OUTPUT_USD_PER_MTOK` in `.env` to your model's prices and restart the `api` service.
+Each reading records the model, instruction version, tokens and time. To show cost, set `AI_INPUT_USD_PER_MTOK` and `AI_OUTPUT_USD_PER_MTOK` in `.env` to your model's prices and run `docker compose up -d api`.

@@ -75,8 +75,9 @@ Without a key, documents are read and then wait; use "Process again" afterwards.
 **What leaves your machine:** the text of each uploaded document is sent to
 OpenAI with response storage turned off. Files and page images are not sent.
 Get permission before processing a customer's documents, check OpenAI's data
-terms, and set a spending limit on the account. There are no usage limits in the
-app yet.
+terms, and set a spending limit on the account. Your own uploads have no
+limit; supplier invoices are read automatically up to 20 a day per supplier (see
+[docs/invoices.md](docs/invoices.md)).
 
 Suppliers can also send invoices from the portal, against an order. A person checks
 each one beside the original before it is confirmed: see [docs/invoices.md](docs/invoices.md).
