@@ -7,9 +7,9 @@ import RfqComparison from "./RfqComparison";
 const label = (status: string) => status.replace(/_/g, " ");
 const when = (instant: string | null) => (instant ? new Date(instant).toLocaleString() : "not set");
 
-type Props = { canManage: boolean; canRecommend?: boolean; start?: Rfq | null };
+type Props = { canManage: boolean; canRecommend?: boolean; start?: Rfq | null; onOrders?: () => void };
 
-export default function Rfqs({ canManage, canRecommend = false, start = null }: Props) {
+export default function Rfqs({ canManage, canRecommend = false, start = null, onOrders }: Props) {
   const [rows, setRows] = useState<Rfq[]>([]);
   const [open, setOpen] = useState<Rfq | null>(start);
   const [editing, setEditing] = useState(false);
@@ -44,6 +44,7 @@ export default function Rfqs({ canManage, canRecommend = false, start = null }: 
         rfq={open}
         canManage={canManage}
         canRecommend={canRecommend}
+        onOrders={onOrders}
         onBack={() => {
           setOpen(null);
           load();
@@ -84,6 +85,7 @@ function Detail({
   rfq,
   canManage,
   canRecommend,
+  onOrders,
   onBack,
   onEdit,
   onChanged,
@@ -91,6 +93,7 @@ function Detail({
   rfq: Rfq;
   canManage: boolean;
   canRecommend: boolean;
+  onOrders?: () => void;
   onBack: () => void;
   onEdit: () => void;
   onChanged: (rfq: Rfq) => void;
@@ -148,7 +151,7 @@ function Detail({
         <>
           <RfqQuotes rfq={rfq} />
           {rfq.status !== "published" && (
-            <RfqComparison rfq={rfq} canManage={canManage} canRecommend={canRecommend} onChanged={onChanged} />
+            <RfqComparison rfq={rfq} canManage={canManage} canRecommend={canRecommend} onChanged={onChanged} onOrders={onOrders} />
           )}
           <Clarifications rfq={rfq} canManage={canManage} />
         </>

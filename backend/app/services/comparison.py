@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.api.deps import TenantContext
 from app.models.tables import Requisition, Supplier, SupplierQuote, SupplierQuoteLine, SupplierQuoteVersion
 from app.services import comparison_math as math, evaluations, quote_review, rfqs, scoring
+from app.services.quote_math import money
 
 
 def today() -> date:
@@ -55,7 +56,7 @@ def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
             flags.append(math.flag("late_delivery", None, f"Delivery in {days} days is after the date needed, {needed_by:%d %b %Y}."))
         quotes.append({
             "supplier_id": supplier_id, "supplier_name": name, "version_id": version.id, "version_no": version.version_no,
-            "net_total": version.subtotal, "tax_total": version.tax_total, "freight": version.freight,
+            "net_total": version.subtotal, "tax_total": version.tax_total, "freight": money(version.freight),
             "landed_total": version.grand_total, "delivery_days": days, "warranty_months": version.warranty_months,
             "payment_terms": version.payment_terms, "valid_until": version.valid_until, "notes": version.notes,
             "full_coverage": full, "expired": expired, "flags": flags,

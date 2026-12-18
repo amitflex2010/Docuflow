@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { rfqApi, type Award, type Comparison, type ComparisonQuote, type Explanation, type Rfq } from "../services/api";
+import { orderApi, rfqApi, type Award, type Comparison, type ComparisonQuote, type Explanation, type Rfq } from "../services/api";
 
 type Props = {
   rfq: Pick<Rfq, "id" | "status">;
   canManage?: boolean;
   canRecommend?: boolean;
   onChanged?: (rfq: Rfq) => void;
+  onOrders?: () => void; // given only to someone who may make purchase orders
 };
 
 const plain = (value: string | null) => (value === null ? "" : String(Number(value)));
@@ -17,7 +18,7 @@ const AWARD_STATE: Record<string, string> = {
 };
 
 // The quotes of a closed RFQ side by side, then evaluation, recommendation and the AI's notes on it.
-export default function RfqComparison({ rfq, canManage = false, canRecommend = false, onChanged }: Props) {
+export default function RfqComparison({ rfq, canManage = false, canRecommend = false, onChanged, onOrders }: Props) {
   const [data, setData] = useState<Comparison | null>(null);
   const [awards, setAwards] = useState<Award[]>([]);
   const [error, setError] = useState("");
@@ -97,6 +98,20 @@ export default function RfqComparison({ rfq, canManage = false, canRecommend = f
             <article key={award.id}>
               <h4>{AWARD_STATE[award.status] ?? award.status}</h4>
               <AwardSummary award={award} />
+              {award.status === "approved" && onOrders && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await orderApi.fromAward(award.id); // asking again gives the same orders
+                      onOrders();
+                    })
+                  }
+                >
+                  Create purchase orders
+                </button>
+              )}
             </article>
           ))}
           {(rfq.status === "evaluation" || rfq.status === "awarded") && (

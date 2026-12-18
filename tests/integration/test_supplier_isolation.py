@@ -71,6 +71,16 @@ EXPECTED = {
     ("quote_extractions", "SELECT"): {"id", "tenant_id", "version_id", "attachment_id", "status", "normalized", "issues", "error"},
     ("quote_extractions", "INSERT"): {"id", "tenant_id", "version_id", "attachment_id", "supplier_id", "status"},
     ("quote_extractions", "UPDATE"): {"status"},
+    # Purchase orders: no award or RFQ ids, no creator, no approval fields. Answers go through a function.
+    ("purchase_orders", "SELECT"): {"id", "tenant_id", "number", "supplier_id", "status", "sent_version", "acknowledged_version", "created_at"},
+    ("purchase_order_versions", "SELECT"): {
+        "id", "tenant_id", "order_id", "version_no", "status", "delivery_address", "delivery_terms", "payment_terms", "expected_delivery",
+        "notes", "freight", "net_total", "tax_total", "total", "change_reason", "pdf_storage_key", "sent_at",
+    },
+    ("purchase_order_lines", "SELECT"): {
+        "id", "tenant_id", "version_id", "line_no", "description", "specification", "quantity", "unit_code", "unit_price",
+        "discount_pct", "tax_rate", "amount",
+    },
 }
 # Rows the supplier may delete: only while a draft, enforced by row policy.
 DELETABLE = {"supplier_quote_lines", "quote_attachments"}
@@ -111,6 +121,9 @@ def test_who_may_call_the_definer_functions(owner_engine, migrated):
         assert allowed("docuflow_app", "supplier_session_lookup(text)") is False
         assert allowed("docuflow_supplier", "supplier_session_end(text)") is True
         assert allowed("docuflow_app", "supplier_session_end(text)") is False
+        answer = "respond_to_purchase_order(uuid, integer, text, text, uuid)"
+        assert allowed("docuflow_supplier", answer) is True
+        assert allowed("docuflow_app", answer) is False
 
 
 def test_an_invitation_creates_one_account_tied_to_its_supplier(supplier):

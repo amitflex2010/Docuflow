@@ -1,14 +1,14 @@
 """The supplier portal. Separate cookie, separate database role, separate routes from the buyer's side."""
 import uuid
 
-from fastapi import APIRouter, Cookie, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, File, HTTPException, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import get_db, get_supplier_db, set_supplier_context
 from app.schemas import clarifications as cs, portal as s, quotes as qs
 from app.schemas.requisitions import AttachmentUpload, FileLink
-from app.services import clarifications, files, masters, portal, quote_attachments, quote_extractions, quotes, supplier_accounts as accounts, throttle
+from app.services import clarifications, files, masters, po_mail, po_portal, portal, quote_attachments, quote_extractions, quotes, supplier_accounts as accounts, throttle
 from app.services.portal import PortalContext
 from app.services.storage import Storage, get_storage
 
@@ -207,3 +207,39 @@ def read_extractions(rfq_id: uuid.UUID, context: PortalContext = Depends(portal_
 @router.post("/rfqs/{rfq_id}/quote/extractions/{extraction_id}/apply", response_model=qs.QuoteView)
 def apply_extraction(rfq_id: uuid.UUID, extraction_id: uuid.UUID, body: qs.ApplyIn, context: PortalContext = Depends(portal_context)):
     return guarded(lambda: quote_extractions.apply(context, rfq_id, extraction_id, body.edit_version))
+
+
+def _found(call):
+    try:
+        return call()
+    except masters.Missing:
+        raise HTTPException(404, "Not found.")
+
+
+@router.get("/orders", response_model=list[s.PortalOrderItem])
+def list_orders(context: PortalContext = Depends(portal_context)):
+    return po_portal.list_orders(context)
+
+
+@router.get("/orders/{order_id}", response_model=s.PortalOrder)
+def read_order(order_id: uuid.UUID, context: PortalContext = Depends(portal_context)):
+    return _found(lambda: po_portal.detail(context, order_id))
+
+
+@router.get("/orders/{order_id}/pdf", response_model=FileLink)
+def order_pdf(order_id: uuid.UUID, version: int | None = None, context: PortalContext = Depends(portal_context),
+              storage: Storage = Depends(get_storage)):
+    return {"url": _found(lambda: po_portal.pdf_url(context, storage, order_id, version))}
+
+
+@router.post("/orders/{order_id}/acknowledge", response_model=s.PortalOrder)
+def acknowledge(order_id: uuid.UUID, body: s.OrderAnswer, background: BackgroundTasks,
+                context: PortalContext = Depends(portal_context)):
+    try:
+        done = _found(lambda: po_portal.respond(context, order_id, body.version_no, body.decision, body.note))
+    except po_portal.NoteRequired:
+        raise HTTPException(422, "Say why, so the buyer can act on it.")
+    except po_portal.Refused as error:
+        raise HTTPException(409, error.message)
+    background.add_task(po_mail.send_answer, context.tenant_id, order_id, body.decision)
+    return done

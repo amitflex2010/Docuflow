@@ -649,3 +649,74 @@ class QuoteExtraction(Base):
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PurchaseOrder(Base):
+    __tablename__ = "purchase_orders"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    number: Mapped[str]
+    rfq_id: Mapped[uuid.UUID]
+    award_id: Mapped[uuid.UUID]
+    supplier_id: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(server_default="draft")
+    current_version: Mapped[int] = mapped_column(server_default="1")
+    sent_version: Mapped[int | None]
+    acknowledged_version: Mapped[int | None]
+    reminded_at: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PurchaseOrderVersion(Base):
+    __tablename__ = "purchase_order_versions"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    version_no: Mapped[int]
+    status: Mapped[str] = mapped_column(server_default="draft")
+    delivery_address: Mapped[str]
+    delivery_terms: Mapped[str | None]
+    payment_terms: Mapped[str | None]
+    expected_delivery: Mapped[date]
+    notes: Mapped[str | None]
+    freight: Mapped[Decimal]
+    net_total: Mapped[Decimal]
+    tax_total: Mapped[Decimal]
+    total: Mapped[Decimal]
+    change_reason: Mapped[str | None]
+    edit_version: Mapped[int] = mapped_column(server_default="1")
+    submitted_by: Mapped[uuid.UUID | None]
+    submitted_at: Mapped[datetime | None]
+    pdf_storage_key: Mapped[str | None]
+    sent_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PurchaseOrderLine(Base):
+    __tablename__ = "purchase_order_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    version_id: Mapped[uuid.UUID]
+    line_no: Mapped[int]
+    rfq_line_no: Mapped[int]
+    description: Mapped[str]
+    specification: Mapped[str | None]
+    quantity: Mapped[Decimal]
+    unit_code: Mapped[str | None]
+    unit_price: Mapped[Decimal]
+    discount_pct: Mapped[Decimal]
+    tax_rate: Mapped[Decimal]
+    amount: Mapped[Decimal]
+
+
+class PoAcknowledgement(Base):
+    __tablename__ = "po_acknowledgements"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    version_no: Mapped[int]
+    decision: Mapped[str]
+    note: Mapped[str | None]
+    supplier_user_id: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

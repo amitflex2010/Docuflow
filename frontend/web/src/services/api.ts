@@ -158,7 +158,9 @@ export type RequisitionInput = {
 };
 export type InboxItem = {
   task_id: string;
-  object_type?: "requisition" | "award";
+  object_type?: "requisition" | "award" | "purchase_order";
+  order_id?: string | null;
+  differences?: string[] | null;
   object_id?: string;
   rfq_id?: string | null;
   requisition_id: string | null;
@@ -420,6 +422,11 @@ export const portalApi = {
   extractions: (id: string) => request<Extraction[]>("GET", `/portal/rfqs/${id}/quote/extractions`),
   applyExtraction: (id: string, extractionId: string, edit_version: number) =>
     request<QuoteView>("POST", `/portal/rfqs/${id}/quote/extractions/${extractionId}/apply`, { edit_version }),
+  orders: () => request<PortalOrderItem[]>("GET", "/portal/orders"),
+  order: (id: string) => request<PortalOrder>("GET", `/portal/orders/${id}`),
+  orderPdf: (id: string, version: number) => request<{ url: string }>("GET", `/portal/orders/${id}/pdf?version=${version}`),
+  answerOrder: (id: string, body: { version_no: number; decision: string; note: string | null }) =>
+    request<PortalOrder>("POST", `/portal/orders/${id}/acknowledge`, body),
   clarifications: (id: string) => request<PortalClarification[]>("GET", `/portal/rfqs/${id}/clarifications`),
   ask: (id: string, question: string) => request<PortalClarification>("POST", `/portal/rfqs/${id}/clarifications`, { question }),
 };
@@ -494,4 +501,75 @@ export const awardSettings = {
   policy: () => request<AwardPolicy>("GET", "/settings/award-policy"),
   savePolicy: (policy: AwardPolicy) => request<AwardPolicy>("PUT", "/settings/award-policy", policy),
   categories: () => request<{ id: string; name: string }[]>("GET", "/item-categories"),
+};
+
+export type OrderLine = {
+  line_no: number;
+  description: string;
+  specification: string | null;
+  quantity: string;
+  unit_code: string | null;
+  unit_price: string;
+  discount_pct: string;
+  tax_rate: string;
+  amount: string;
+};
+export type OrderVersion = {
+  version_no: number;
+  status: string;
+  delivery_address: string;
+  delivery_terms: string | null;
+  payment_terms: string | null;
+  expected_delivery: string;
+  notes: string | null;
+  freight: string;
+  net_total: string;
+  tax_total: string;
+  total: string;
+  change_reason: string | null;
+  edit_version: number;
+  approvals: { status: string; reason: string | null }[];
+  lines: OrderLine[];
+};
+export type OrderRow = { id: string; number: string; status: string; supplier_name: string; total: string; expected_delivery: string };
+export type OrderDetail = OrderRow & {
+  current_version: number;
+  sent_version: number | null;
+  differences: string[];
+  email_problem: boolean;
+  closed_reason: string | null;
+  responses: { version_no: number; decision: string; note: string | null; answered_by: string | null; created_at: string }[];
+  versions: OrderVersion[];
+};
+export type OrderDraft = {
+  delivery_address: string;
+  delivery_terms: string | null;
+  payment_terms: string | null;
+  expected_delivery: string;
+  notes: string | null;
+  freight: string;
+  edit_version: number;
+  lines: { line_no: number; quantity: string; unit_price: string; discount_pct: string; tax_rate: string }[];
+};
+export type PortalOrderItem = { id: string; number: string; status: string; sent_version: number; total: string; buyer_name: string };
+export type PortalOrder = PortalOrderItem & { versions: Omit<OrderVersion, "approvals" | "edit_version">[] };
+export type OrderPolicy = { approve_every_order: boolean };
+
+export const orderApi = {
+  list: (status: string, page: number) => {
+    const query = new URLSearchParams({ ...(status && { status }), ...(page > 1 && { page: String(page) }) }).toString();
+    return request<OrderRow[]>("GET", `/purchase-orders${query && `?${query}`}`);
+  },
+  get: (id: string) => request<OrderDetail>("GET", `/purchase-orders/${id}`),
+  fromAward: (awardId: string) => request<OrderDetail[]>("POST", `/purchase-orders/from-award/${awardId}`),
+  saveDraft: (id: string, body: OrderDraft) => request<OrderDetail>("PUT", `/purchase-orders/${id}/draft`, body),
+  submit: (id: string) => request<OrderDetail>("POST", `/purchase-orders/${id}/submit`),
+  send: (id: string) => request<OrderDetail>("POST", `/purchase-orders/${id}/send`),
+  revise: (id: string, reason: string) => request<OrderDetail>("POST", `/purchase-orders/${id}/revisions`, { reason }),
+  discard: (id: string) => request<OrderDetail>("DELETE", `/purchase-orders/${id}/revisions`),
+  cancel: (id: string, reason: string) => request<OrderDetail>("POST", `/purchase-orders/${id}/cancel`, { reason }),
+  close: (id: string, reason: string) => request<OrderDetail>("POST", `/purchase-orders/${id}/close`, { reason }),
+  pdf: (id: string, version: number) => request<{ url: string }>("GET", `/purchase-orders/${id}/pdf?version=${version}`),
+  policy: () => request<OrderPolicy>("GET", "/settings/order-policy"),
+  savePolicy: (policy: OrderPolicy) => request<OrderPolicy>("PUT", "/settings/order-policy", policy),
 };

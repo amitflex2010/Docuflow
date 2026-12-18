@@ -23,6 +23,9 @@ PERMISSIONS = frozenset(
         "awards.recommend",
         "awards.approve",
         "awards.approve_high",
+        "purchase_orders.read",
+        "purchase_orders.manage",
+        "purchase_orders.approve",
     }
 )
 
@@ -30,6 +33,7 @@ _DOCUMENTS = {"documents.read", "documents.upload", "documents.retry"}
 _READ_MASTERS = {"masters.read", "suppliers.read"}
 _PURCHASING = {
     "masters.manage", "suppliers.manage", "requisitions.create", "requisitions.read_all", "rfqs.read", "rfqs.manage",
+    "purchase_orders.read", "purchase_orders.manage",
 } | _READ_MASTERS
 _REQUESTER = {"requisitions.create"} | _READ_MASTERS
 
@@ -40,14 +44,16 @@ SYSTEM_ROLES: dict[str, set[str]] = {
     "requester": {"members.read"} | _REQUESTER,
     "department_head": {"members.read", "requisitions.approve", "approvals.read"} | _REQUESTER,
     "purchase_executive": {"members.read"} | _PURCHASING,
-    "purchase_manager": {"members.read", "requisitions.approve", "approvals.read", "awards.recommend", "awards.approve"} | _PURCHASING,
-    "warehouse_executive": {"members.read"} | _READ_MASTERS,
+    "purchase_manager": {"members.read", "requisitions.approve", "approvals.read", "awards.recommend", "awards.approve", "purchase_orders.approve"} | _PURCHASING,
+    "warehouse_executive": {"members.read", "purchase_orders.read"} | _READ_MASTERS,
     "qc_executive": {"members.read"} | _READ_MASTERS,
-    "accounts_executive": {"members.read"} | _DOCUMENTS | _READ_MASTERS,
-    "accounts_manager": {"members.read"} | _DOCUMENTS | _READ_MASTERS,
-    "finance_approver": {"members.read", "documents.read", "rfqs.read", "approvals.read", "awards.approve", "awards.approve_high"} | _READ_MASTERS,
+    "accounts_executive": {"members.read", "purchase_orders.read"} | _DOCUMENTS | _READ_MASTERS,
+    "accounts_manager": {"members.read", "purchase_orders.read"} | _DOCUMENTS | _READ_MASTERS,
+    "finance_approver": {"members.read", "documents.read", "rfqs.read", "approvals.read", "awards.approve", "awards.approve_high",
+                         "purchase_orders.read", "purchase_orders.approve"} | _READ_MASTERS,
     "authorized_payer": {"members.read"} | _READ_MASTERS,
-    "auditor": {"members.read", "documents.read", "audit.read", "requisitions.read_all", "rfqs.read"} | _READ_MASTERS,
+    "auditor": {"members.read", "documents.read", "audit.read", "requisitions.read_all", "rfqs.read",
+                "purchase_orders.read"} | _READ_MASTERS,
 }
 
 

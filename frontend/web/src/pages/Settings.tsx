@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { access, awardSettings, procurement, ROLES, type AwardPolicy, type Criterion, type Member, type OrgSettings } from "../services/api";
+import { access, awardSettings, orderApi, procurement, ROLES, type AwardPolicy, type Criterion, type Member, type OrgSettings } from "../services/api";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -40,6 +40,7 @@ export default function Settings({ permissions }: { permissions: string[] }) {
       {details && <Details initial={details} canEdit={canEdit} />}
       {canEdit && <Scoring />}
       {canEdit && <AwardApproval />}
+      {canEdit && <OrderApproval />}
     </section>
   );
 }
@@ -72,7 +73,7 @@ function InviteForm() {
       <fieldset>
         <legend>Roles</legend>
         {ROLES.map((role) => (
-          <label key={role}>
+          <label key={role} className="check">
             <input type="checkbox" name="role" value={role} />
             {role}
           </label>
@@ -172,7 +173,7 @@ function MemberRow({
           <fieldset>
             <legend>{`Roles for ${member.email}`}</legend>
             {ROLES.map((role) => (
-              <label key={role}>
+              <label key={role} className="check">
                 <input
                   type="checkbox"
                   aria-label={`${member.email}: ${role}`}
@@ -327,6 +328,48 @@ function AwardApproval() {
           </label>
           {message && <p role="status">{message}</p>}
           <button type="submit">Save approval policy</button>
+        </>
+      )}
+    </form>
+  );
+}
+
+function OrderApproval() {
+  const [every, setEvery] = useState<boolean | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    orderApi.policy().then(
+      (p) => setEvery(p.approve_every_order),
+      (problem) => setError((problem as Error).message),
+    );
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setMessage("");
+    setError("");
+    try {
+      setEvery((await orderApi.savePolicy({ approve_every_order: every! })).approve_every_order);
+      setMessage("Saved. Orders already waiting are not changed.");
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <h3>Purchase order approval</h3>
+      {error && <p role="alert">{error}</p>}
+      {every !== null && (
+        <>
+          <p>An order that only repeats its approved award goes through. One that was changed needs a second person.</p>
+          <label className="check">
+            <input type="checkbox" checked={every} onChange={(e) => setEvery(e.target.checked)} />
+            Ask for approval of every purchase order
+          </label>
+          {message && <p role="status">{message}</p>}
+          <button type="submit">Save order policy</button>
         </>
       )}
     </form>

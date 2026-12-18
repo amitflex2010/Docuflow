@@ -111,3 +111,16 @@ test("an unreachable server is reported, not shown as signed out", async () => {
   render(<App />);
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not reach the server."));
 });
+
+test("someone who cannot read documents starts on a screen they can read", async () => {
+  const buyer = { ...me, organizations: [{ id: "t1", name: "Asha Traders", roles: ["purchase_manager"] }], permissions: ["requisitions.create", "rfqs.read"] };
+  const calls = fakeApi({
+    "GET /api/v1/auth/me": () => ({ status: 200, body: buyer }),
+    "GET /api/v1/requisitions": () => ({ status: 200, body: [] }),
+  });
+  render(<App />);
+  const tab = await screen.findByRole("button", { name: "Requisitions" });
+  expect(tab.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByRole("button", { name: "Documents" })).toBeNull();
+  expect(calls.some((c) => c.key === "GET /api/v1/documents")).toBe(false);
+});

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, portalApi, type PortalMe, type PortalRfq, type PortalRfqItem } from "../services/api";
 import AuthForm from "./AuthForm";
+import { PortalOrderDetail, PortalOrderList } from "./PortalOrders";
 import PortalQuote, { PortalClarifications } from "./PortalQuote";
 
 const when = (instant: string | null) => (instant ? new Date(instant).toLocaleString() : "not set");
@@ -68,6 +69,7 @@ function Signed({ me, onSignedOut }: { me: PortalMe; onSignedOut: () => Promise<
     const m = window.location.pathname.match(/^\/portal\/rfqs\/([\w-]+)$/);
     return m ? m[1] : null;
   });
+  const [orderId, setOrderId] = useState<string | null>(null);
   return (
     <>
       <header>
@@ -79,7 +81,16 @@ function Signed({ me, onSignedOut }: { me: PortalMe; onSignedOut: () => Promise<
       </header>
       <main className="page">
         {me.supplier_name && <h1>{me.supplier_name}</h1>}
-        {openId ? <Detail id={openId} onBack={() => setOpenId(null)} /> : <List onOpen={setOpenId} />}
+        {orderId ? (
+          <PortalOrderDetail id={orderId} onBack={() => setOrderId(null)} />
+        ) : openId ? (
+          <Detail id={openId} onBack={() => setOpenId(null)} />
+        ) : (
+          <>
+            <List onOpen={setOpenId} />
+            <PortalOrderList onOpen={setOrderId} />
+          </>
+        )}
       </main>
     </>
   );

@@ -31,3 +31,7 @@ label.check { display: flex; gap: 0.5rem; align-items: center; }
 .matrix small { display: block; font-weight: 400; color: #5b6673; }
 .matrix td input { width: 5rem; }
 .cites { display: block; color: #5b6673; }
+.scroll { overflow-x: auto; }
+.scroll td { vertical-align: top; }
+.scroll small { display: block; color: #5b6673; }
+.scroll td input:not([type="checkbox"]) { width: 100%; min-width: 4rem; box-sizing: border-box; }

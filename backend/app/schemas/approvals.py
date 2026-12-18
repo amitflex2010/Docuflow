@@ -8,9 +8,11 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 class InboxItem(BaseModel):
     task_id: uuid.UUID
     step_no: int
-    object_type: str  # "requisition" or "award"
+    object_type: str  # "requisition", "award" or "purchase_order"
     object_id: uuid.UUID
     rfq_id: uuid.UUID | None = None
+    order_id: uuid.UUID | None = None
+    differences: list[str] | None = None
     requisition_id: uuid.UUID | None = None
     number: str | None
     title: str

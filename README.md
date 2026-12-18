@@ -109,6 +109,12 @@ recommend a supplier per line, and have a second person approve it in **Approval
 **What leaves your machine:** if you ask for AI notes, the comparison (competing prices and terms, under S1, S2) is sent to OpenAI with
 response storage off.
 
+## Purchase orders
+
+An approved award makes one order per supplier. Edit it if you must (a change needs a second person), then send it: the supplier gets a PDF
+in the portal and accepts, rejects or asks for a change. Every sent version is kept. States, permissions and the PDF's limits:
+[docs/po-states.md](docs/po-states.md).
+
 ## Test
 
     docker compose run --rm test
@@ -140,7 +146,7 @@ rebuild with `docker compose build` (for web packages also run
 ## Not built yet
 
 Validation, duplicate detection, review and correction, export, automation, MCP,
-billing and malware scanning of uploads. Purchase orders are next (see the Source-to-Pay plan). Only supplier sign-in is rate limited;
+billing and malware scanning of uploads. Goods receipts are next (see the Source-to-Pay plan). Only supplier sign-in is rate limited;
 internal sign-in and the rest of the API are not, so do not expose this to the internet.
 
 Object storage is VersityGW. The plan suggested MinIO, whose images are no
