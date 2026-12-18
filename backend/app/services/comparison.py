@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.api.deps import TenantContext
 from app.models.tables import Requisition, Supplier, SupplierQuote, SupplierQuoteLine, SupplierQuoteVersion
-from app.services import comparison_math as math, evaluations, quote_review, rfqs
+from app.services import comparison_math as math, evaluations, quote_review, rfqs, scoring
 
 
 def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
@@ -56,6 +56,12 @@ def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
         })
         for number, found_offer in offers.items():
             by_line[number][supplier_id] = found_offer
+    criteria = (evaluation.criteria if evaluation else None) or evaluations.criteria(context)
+    marks = evaluation.manual_scores if evaluation else {}
+    scored = scoring.score(quotes, criteria, marks)
+    for q in quotes:
+        q.update(scored[q["supplier_id"]])
+        q["manual_notes"] = {k: m["note"] for k, m in marks.get(str(q["supplier_id"]), {}).items() if m.get("note")}
     expired = {q["supplier_id"] for q in quotes if q["expired"]}
     lines = []
     for line in rfq_lines:
@@ -68,6 +74,7 @@ def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
     return {
         "lines": lines,
         "quotes": quotes,
+        "criteria": criteria,
         "terms": {"delivery_terms": rfq.delivery_terms, "payment_terms": rfq.payment_terms, "needed_by": needed_by},
     }
 

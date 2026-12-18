@@ -1,8 +1,9 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 
 class OfferOut(BaseModel):
@@ -58,6 +59,10 @@ class ComparisonQuote(BaseModel):
     full_coverage: bool
     expired: bool
     flags: list[Flag]
+    scores: dict[str, Decimal | None]  # by criterion key, out of 100
+    total: Decimal | None
+    rank: int | None
+    manual_notes: dict[str, str]
 
 
 class Terms(BaseModel):
@@ -66,7 +71,41 @@ class Terms(BaseModel):
     needed_by: date | None
 
 
+class Criterion(BaseModel):
+    key: str
+    name: str
+    kind: str
+    weight: int
+
+
 class ComparisonOut(BaseModel):
     lines: list[ComparisonLine]
     quotes: list[ComparisonQuote]
+    criteria: list[Criterion]
     terms: Terms
+
+
+class CriterionIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    kind: Literal["price", "delivery", "warranty", "manual"]
+    weight: Annotated[int, Field(ge=1, le=100)]
+
+
+class CriteriaIn(BaseModel):
+    criteria: Annotated[list[CriterionIn], Field(min_length=1, max_length=8)]
+
+    @model_validator(mode="after")
+    def consistent(self):
+        automatic = [c.kind for c in self.criteria if c.kind != "manual"]
+        if len(automatic) != len(set(automatic)):
+            raise ValueError("Price, delivery and warranty can each be used once.")
+        if sum(c.weight for c in self.criteria) != 100:
+            raise ValueError("The weights must add up to 100.")
+        return self
+
+
+class ScoreIn(BaseModel):
+    supplier_id: uuid.UUID
+    key: str
+    score: Annotated[int, Field(ge=0, le=100)]
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None

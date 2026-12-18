@@ -2,11 +2,11 @@
 then on no supplier can add or change anything, until the buyer reopens it."""
 import uuid
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from app.api.deps import TenantContext
-from app.models.tables import QuoteEvaluation, RfqInvitation, SupplierQuote, SupplierQuoteVersion
-from app.services import rfqs
+from app.models.tables import AuditLog, EvaluationCriterion, QuoteEvaluation, RfqInvitation, SupplierQuote, SupplierQuoteVersion
+from app.services import rfqs, scoring
 
 # The states in which the buyer may see quotes: the request has closed.
 OPENED = ("closed", "evaluation", "awarded")
@@ -49,6 +49,7 @@ def start(context: TenantContext, rfq_id: uuid.UUID) -> dict:
         QuoteEvaluation(
             tenant_id=context.tenant_id, rfq_id=rfq_id, created_by=context.user_id,
             versions={str(supplier): str(version) for supplier, version in versions.items()},
+            criteria=criteria(context),  # a copy: changing the settings later does not move this evaluation
         )
     )
     rfqs._event(context, rfq_id, "evaluation_started", quotes=len(versions), grants_ended=ended)
@@ -70,3 +71,51 @@ def reopen(context: TenantContext, rfq_id: uuid.UUID, reason: str) -> dict:
     rfqs._audit(context, "rfq.evaluation_reopened", rfq, reason=reason)
     context.db.commit()
     return rfqs.view(context, rfq)
+
+
+def criteria(context: TenantContext) -> list[dict]:
+    """The organization's scoring list, or the standard one until it has made its own."""
+    rows = context.db.scalars(
+        select(EvaluationCriterion).where(EvaluationCriterion.tenant_id == context.tenant_id).order_by(EvaluationCriterion.position)
+    ).all()
+    if not rows:
+        return [dict(row) for row in scoring.DEFAULTS]
+    return [{"key": r.key, "name": r.name, "kind": r.kind, "weight": r.weight} for r in rows]
+
+
+def replace_criteria(context: TenantContext, rows: list[dict]) -> list[dict]:
+    before = criteria(context)
+    context.db.execute(delete(EvaluationCriterion).where(EvaluationCriterion.tenant_id == context.tenant_id))
+    manual = 0
+    for position, row in enumerate(rows):
+        key = row["kind"]
+        if key == "manual":
+            manual += 1
+            key = f"manual_{manual}"
+        context.db.add(EvaluationCriterion(tenant_id=context.tenant_id, key=key, position=position, **row))
+    context.db.flush()
+    after = criteria(context)
+    context.db.add(
+        AuditLog(tenant_id=context.tenant_id, user_id=context.user_id, action="evaluation_criteria.changed",
+                 detail={"before": before, "after": after})
+    )
+    context.db.commit()
+    return after
+
+
+def set_score(context: TenantContext, rfq_id: uuid.UUID, supplier_id: uuid.UUID, key: str, value: int, note: str | None) -> None:
+    rfq = rfqs.find(context, rfq_id, lock=True)
+    evaluation = active(context, rfq_id, lock=True)
+    if rfq.status != "evaluation" or evaluation is None:
+        raise rfqs.WrongState
+    if str(supplier_id) not in evaluation.versions:
+        raise rfqs.Invalid("That supplier's quote is not part of this evaluation.")
+    if not any(c["key"] == key and c["kind"] == "manual" for c in evaluation.criteria):
+        raise rfqs.Invalid("That is not a criterion scored by hand.")
+    marks = dict(evaluation.manual_scores)
+    before = marks.get(str(supplier_id), {}).get(key)
+    marks[str(supplier_id)] = {**marks.get(str(supplier_id), {}), key: {"score": value, "note": note}}
+    evaluation.manual_scores = marks
+    rfqs._audit(context, "rfq.scored", rfq, supplier_id=str(supplier_id), key=key, score=value,
+                previous=None if before is None else before["score"])
+    context.db.commit()

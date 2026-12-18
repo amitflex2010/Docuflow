@@ -459,6 +459,17 @@ class QuoteEvaluation(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class EvaluationCriterion(Base):
+    __tablename__ = "evaluation_criteria"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    key: Mapped[str]
+    name: Mapped[str]
+    kind: Mapped[str]
+    weight: Mapped[int]
+    position: Mapped[int]
+
+
 class RfqAttachment(Base):
     __tablename__ = "rfq_attachments"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

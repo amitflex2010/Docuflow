@@ -133,6 +133,11 @@ def reopen_evaluation(rfq_id: uuid.UUID, body: s.ReasonIn, context: TenantContex
     return guarded(lambda: evaluations.reopen(context, rfq_id, body.reason))
 
 
+@router.put("/rfqs/{rfq_id}/evaluation/scores", status_code=204)
+def score_by_hand(rfq_id: uuid.UUID, body: cmp.ScoreIn, context: TenantContext = Depends(can_manage)):
+    guarded(lambda: evaluations.set_score(context, rfq_id, body.supplier_id, body.key, body.score, body.note))
+
+
 @router.get("/rfqs/{rfq_id}/comparison", response_model=cmp.ComparisonOut)
 def compare(rfq_id: uuid.UUID, context: TenantContext = Depends(can_read)):
     return guarded(lambda: comparison.view(context, rfq_id))
