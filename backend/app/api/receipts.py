@@ -1,12 +1,16 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 
 from app.api.deps import TenantContext, require
 from app.api.rfqs import guarded
 from app.schemas import receipts as s
+from app.schemas.requisitions import AttachmentOut, AttachmentUpload, FileLink
 from app.services import approvals
+from app.services import receipt_attachments as attachments
 from app.services import receipts
+from app.services.files import MAX_FILE_BYTES
+from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1/receipts", tags=["goods receipts"])
 can_read = require("receipts.read")
@@ -51,3 +55,38 @@ def post(receipt_id: uuid.UUID, body: s.PostIn, context: TenantContext = Depends
         return guarded(lambda: receipts.post(context, receipt_id, body.override_reason))
     except approvals.Forbidden:
         raise HTTPException(403, "Receiving this needs someone else who is allowed to, such as a purchase manager for more than was ordered.")
+
+
+def uploaded(response: Response, uploads: list[UploadFile], call) -> dict:
+    """Shared by receipt and inspection evidence."""
+    incoming = [(u.filename or "", u.file.read(MAX_FILE_BYTES + 1)) for u in uploads]
+    try:
+        accepted, rejected = guarded(lambda: call(incoming))
+    except attachments.TooMany:
+        raise HTTPException(422, f"At most {attachments.MAX_ATTACHMENTS} files can be attached.")
+    if not accepted:
+        response.status_code = 422
+    return {"attachments": accepted, "rejected": rejected}
+
+
+@router.post("/{receipt_id}/attachments", status_code=201, response_model=AttachmentUpload)
+def add_attachments(receipt_id: uuid.UUID, response: Response, uploads: list[UploadFile] = File(..., alias="files"),
+                    context: TenantContext = Depends(can_record), storage: Storage = Depends(get_storage)):
+    return uploaded(response, uploads, lambda incoming: attachments.add(context, storage, receipt_id, incoming))
+
+
+@router.get("/{receipt_id}/attachments", response_model=list[AttachmentOut])
+def list_attachments(receipt_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: attachments.list_for(context, receipt_id))
+
+
+@router.get("/{receipt_id}/attachments/{attachment_id}/file", response_model=FileLink)
+def attachment_file(receipt_id: uuid.UUID, attachment_id: uuid.UUID, context: TenantContext = Depends(can_read),
+                    storage: Storage = Depends(get_storage)):
+    return {"url": guarded(lambda: attachments.file_url(context, storage, receipt_id, attachment_id))}
+
+
+@router.delete("/{receipt_id}/attachments/{attachment_id}", status_code=204)
+def remove_attachment(receipt_id: uuid.UUID, attachment_id: uuid.UUID, context: TenantContext = Depends(can_record),
+                      storage: Storage = Depends(get_storage)):
+    guarded(lambda: attachments.remove(context, storage, receipt_id, attachment_id))

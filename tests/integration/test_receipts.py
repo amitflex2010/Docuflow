@@ -169,3 +169,52 @@ def test_receipts_stay_inside_their_organization(world, register, login):
     assert world.client.get("/api/v1/receipts").json() == []
     assert world.client.get("/api/v1/receipts/orders").json() == []
     assert world.client.post(f"/api/v1/receipts/{done['id']}/post", json={}).status_code == 404
+
+
+PDF = b"%PDF-1.4\n%evidence"
+
+
+def attach(world, receipt_id, name="challan.pdf", data=PDF, who="other"):
+    world.team["as"](who)
+    return world.client.post(f"/api/v1/receipts/{receipt_id}/attachments", files=[("files", (name, data, "application/octet-stream"))])
+
+
+def test_a_challan_is_attached_and_downloaded(world):
+    view, _, _ = warehouse(world)
+    made = draft(world, view, 1).json()
+    done = attach(world, made["id"], data=PDF + b"x" * 3_000_000)  # a scan is larger than an ordinary request may be
+    assert done.status_code == 201, done.text
+    [found] = world.client.get(f"/api/v1/receipts/{made['id']}/attachments").json()
+    assert found["filename"] == "challan.pdf"
+    link = world.client.get(f"/api/v1/receipts/{made['id']}/attachments/{found['id']}/file").json()["url"]
+    assert "http" in link
+
+
+def test_evidence_on_a_posted_receipt_cannot_be_removed(world):
+    view, _, _ = warehouse(world)
+    made = draft(world, view, 1).json()
+    attach(world, made["id"])
+    second = attach(world, made["id"], "photo.pdf").json()["attachments"][0]
+    assert world.client.delete(f"/api/v1/receipts/{made['id']}/attachments/{second['id']}").status_code == 204
+    assert post(world, made).status_code == 200
+    assert attach(world, made["id"], "late.pdf").status_code == 201
+    for found in world.client.get(f"/api/v1/receipts/{made['id']}/attachments").json():
+        assert world.client.delete(f"/api/v1/receipts/{made['id']}/attachments/{found['id']}").status_code == 409
+    with pytest.raises(DBAPIError, match="receipt_immutable"):
+        tenant_sql(world.tenant, "delete from receipt_attachments")
+
+
+def test_a_wrong_file_type_is_refused(world):
+    view, _, _ = warehouse(world)
+    made = draft(world, view, 1).json()
+    refused = attach(world, made["id"], "run.exe", b"MZ....")
+    assert refused.status_code == 422 and refused.json()["rejected"][0]["filename"] == "run.exe"
+
+
+def test_attachments_stay_inside_their_organization(world, register, login):
+    view, _, _ = warehouse(world)
+    made = draft(world, view, 1).json()
+    attach(world, made["id"])
+    register("other@elsewhere.com", organization="Elsewhere")
+    login("other@elsewhere.com")
+    assert world.client.get(f"/api/v1/receipts/{made['id']}/attachments").status_code == 404

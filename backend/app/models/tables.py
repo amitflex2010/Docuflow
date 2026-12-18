@@ -777,6 +777,20 @@ class GoodsReceiptLine(Base):
     quantity: Mapped[Decimal]
 
 
+class ReceiptAttachment(Base):
+    __tablename__ = "receipt_attachments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    receipt_id: Mapped[uuid.UUID]
+    inspection_id: Mapped[uuid.UUID | None]
+    filename: Mapped[str]
+    content_type: Mapped[str]
+    size_bytes: Mapped[int]
+    storage_key: Mapped[str]
+    uploaded_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class PoAcknowledgement(Base):
     __tablename__ = "po_acknowledgements"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
