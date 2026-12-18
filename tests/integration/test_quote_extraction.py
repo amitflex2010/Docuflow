@@ -268,3 +268,23 @@ def test_the_sweep_requeues_stuck_readings_only(world, uploaded, quote_jobs):
 def test_extractions_never_cross_organizations(world, uploaded, two_tenants):
     other = two_tenants["b"][0]
     assert tenant_sql(other, "select count(*) from quote_extractions")[0][0] == 0
+
+
+TOO_MANY = "Too many files were read today. Enter your quote by hand."
+
+
+def test_one_supplier_can_only_have_so_many_files_read_in_a_day(world, quote_jobs):
+    save(world.a, world)
+
+    def send():
+        done = world.a.post(url(world, "/attachments"), files=[("files", ("q.pdf", samples.pdf(), "application/octet-stream"))])
+        assert done.status_code == 201, done.text
+        return done.json()["attachments"][0]["id"]
+
+    for _ in range(20):
+        world.a.delete(url(world, f"/attachments/{send()}"))  # removing a file does not give its reading back
+    assert len(quote_jobs) == 20
+    last = send()
+    assert len(quote_jobs) == 20  # stored, not sent to be read
+    [reading] = [r for r in extractions(world.a, world) if r["attachment_id"] == last]
+    assert reading["status"] == "unsupported" and reading["issues"][0]["message"] == TOO_MANY

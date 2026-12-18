@@ -8,12 +8,15 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 class InboxItem(BaseModel):
     task_id: uuid.UUID
     step_no: int
-    requisition_id: uuid.UUID
+    object_type: str  # "requisition" or "award"
+    object_id: uuid.UUID
+    rfq_id: uuid.UUID | None = None
+    requisition_id: uuid.UUID | None = None
     number: str | None
     title: str
-    requester_id: uuid.UUID
-    department_id: uuid.UUID
-    needed_by: date | None
+    requester_id: uuid.UUID | None  # for an award, who recommended it
+    department_id: uuid.UUID | None = None
+    needed_by: date | None = None
     total_estimate: str
     submitted_at: datetime | None
 

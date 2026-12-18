@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from app.api.deps import TenantContext
 from app.models.tables import QuoteAttachment, RfqInvitation, Supplier, SupplierQuote, SupplierQuoteLine, SupplierQuoteVersion
-from app.services import rfqs
+from app.services import evaluations, rfqs
 from app.services.masters import Missing
 from app.services.storage import Storage
 
@@ -67,7 +67,7 @@ def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
     rfq = rfqs.find(context, rfq_id)
     found = [(quote, name, _submitted(context, quote.id)) for quote, name in _quotes(context, rfq_id)]
     found = [entry for entry in found if entry[2]]
-    if rfq.status != "closed":
+    if rfq.status not in evaluations.OPENED:
         return {"sealed": True, "submitted_count": len(found), "quotes": []}  # a count, never a price
     return {
         "sealed": False,
@@ -92,7 +92,7 @@ def version(context: TenantContext, storage: Storage, rfq_id: uuid.UUID, quote_i
     )
     if quote is None:
         raise Missing
-    if rfq.status != "closed":
+    if rfq.status not in evaluations.OPENED:
         raise Sealed
     found = next((v for v in _submitted(context, quote.id) if v.version_no == number), None)
     if found is None:

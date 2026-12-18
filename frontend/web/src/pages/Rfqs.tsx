@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { rfqApi, type Rfq } from "../services/api";
 import RfqForm from "./RfqForm";
 import RfqQuotes, { AllowRevision, Clarifications } from "./RfqQuotes";
+import RfqComparison from "./RfqComparison";
 
 const label = (status: string) => status.replace(/_/g, " ");
 const when = (instant: string | null) => (instant ? new Date(instant).toLocaleString() : "not set");
 
-export default function Rfqs({ canManage, start = null }: { canManage: boolean; start?: Rfq | null }) {
+type Props = { canManage: boolean; canRecommend?: boolean; start?: Rfq | null };
+
+export default function Rfqs({ canManage, canRecommend = false, start = null }: Props) {
   const [rows, setRows] = useState<Rfq[]>([]);
   const [open, setOpen] = useState<Rfq | null>(start);
   const [editing, setEditing] = useState(false);
@@ -40,6 +43,7 @@ export default function Rfqs({ canManage, start = null }: { canManage: boolean; 
       <Detail
         rfq={open}
         canManage={canManage}
+        canRecommend={canRecommend}
         onBack={() => {
           setOpen(null);
           load();
@@ -79,12 +83,14 @@ export default function Rfqs({ canManage, start = null }: { canManage: boolean; 
 function Detail({
   rfq,
   canManage,
+  canRecommend,
   onBack,
   onEdit,
   onChanged,
 }: {
   rfq: Rfq;
   canManage: boolean;
+  canRecommend: boolean;
   onBack: () => void;
   onEdit: () => void;
   onChanged: (rfq: Rfq) => void;
@@ -138,9 +144,12 @@ function Detail({
           ))}
         </ul>
       )}
-      {(rfq.status === "published" || rfq.status === "closed") && (
+      {["published", "closed", "evaluation", "awarded"].includes(rfq.status) && (
         <>
           <RfqQuotes rfq={rfq} />
+          {rfq.status !== "published" && (
+            <RfqComparison rfq={rfq} canManage={canManage} canRecommend={canRecommend} onChanged={onChanged} />
+          )}
           <Clarifications rfq={rfq} canManage={canManage} />
         </>
       )}

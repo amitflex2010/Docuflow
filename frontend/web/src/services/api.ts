@@ -158,7 +158,10 @@ export type RequisitionInput = {
 };
 export type InboxItem = {
   task_id: string;
-  requisition_id: string;
+  object_type?: "requisition" | "award";
+  object_id?: string;
+  rfq_id?: string | null;
+  requisition_id: string | null;
   number: string | null;
   title: string;
   total_estimate: string;
@@ -264,6 +267,16 @@ export const rfqApi = {
   allowRevision: (id: string, invitationId: string, days: number, reason: string) =>
     request<Rfq>("POST", `/rfqs/${id}/invitations/${invitationId}/allow-revision`, { days, reason }),
   clarifications: (id: string) => request<BuyerClarification[]>("GET", `/rfqs/${id}/clarifications`),
+  comparison: (id: string) => request<Comparison>("GET", `/rfqs/${id}/comparison`),
+  startEvaluation: (id: string) => request<Rfq>("POST", `/rfqs/${id}/evaluation`),
+  reopenEvaluation: (id: string, reason: string) => request<Rfq>("POST", `/rfqs/${id}/evaluation/reopen`, { reason }),
+  score: (id: string, body: { supplier_id: string; key: string; score: number; note: string | null }) =>
+    request<void>("PUT", `/rfqs/${id}/evaluation/scores`, body),
+  awards: (id: string) => request<Award[]>("GET", `/rfqs/${id}/awards`),
+  recommend: (id: string, body: { lines: { line_no: number; supplier_id: string }[]; justification: string; override_reason: string | null }) =>
+    request<Award>("POST", `/rfqs/${id}/recommend-award`, body),
+  explanation: (id: string) => request<Explanation | null>("GET", `/rfqs/${id}/evaluation/explanation`),
+  askExplanation: (id: string) => request<void>("POST", `/rfqs/${id}/evaluation/explanation`),
   answer: (id: string, clarificationId: string, answer: string, share_with_all: boolean) =>
     request<BuyerClarification>("POST", `/rfqs/${id}/clarifications/${clarificationId}/answer`, { answer, share_with_all }),
 };
@@ -307,7 +320,7 @@ export type QuoteInput = {
   payment_terms: string | null;
   freight: string;
   notes: string | null;
-  lines: Omit<QuoteLine, "description" | "spec_response">[];
+  lines: Omit<QuoteLine, "description">[];
   edit_version: number | null;
 };
 export type Issue = { code: string; message: string };
@@ -363,6 +376,7 @@ export type QuoteReview = {
 
 export type PortalMe = { email: string; full_name: string; supplier_name: string; buyer_name: string };
 export type PortalRfqItem = {
+  outcome?: "selected" | "not_selected" | null;
   id: string;
   number: string | null;
   title: string;
@@ -410,3 +424,74 @@ export const portalApi = {
   ask: (id: string, question: string) => request<PortalClarification>("POST", `/portal/rfqs/${id}/clarifications`, { question }),
 };
 type QuoteUpload = { attachments: { id: string; filename: string }[]; rejected: { filename: string; reason: string }[] };
+
+export type Offer = {
+  quantity: string | null;
+  unit_code: string | null;
+  unit_price: string | null;
+  discount_pct: string;
+  tax_rate: string;
+  amount: string | null;
+  spec_response: string | null;
+  no_bid: boolean;
+  lowest: boolean;
+};
+export type ComparisonQuote = {
+  supplier_id: string;
+  supplier_name: string;
+  version_no: number;
+  net_total: string;
+  tax_total: string;
+  freight: string;
+  landed_total: string;
+  delivery_days: number;
+  warranty_months: number | null;
+  payment_terms: string | null;
+  valid_until: string;
+  notes: string | null;
+  expired: boolean;
+  flags: { code: string; line_no: number | null; message: string }[];
+  scores: Record<string, string | null>;
+  total: string | null;
+  rank: number | null;
+};
+export type Criterion = { key: string; name: string; kind: "price" | "delivery" | "warranty" | "manual"; weight: number };
+export type Comparison = {
+  lines: {
+    line_no: number;
+    description: string;
+    requested_quantity: string;
+    unit_code: string | null;
+    specification: string | null;
+    last_awarded: { unit_price: string; awarded_at: string } | null;
+    offers: Record<string, Offer | null>;
+  }[];
+  quotes: ComparisonQuote[];
+  criteria: Criterion[];
+};
+export type Award = {
+  id: string;
+  status: "pending" | "approved" | "rejected" | "returned";
+  justification: string;
+  override_reason: string | null;
+  decision_reason: string | null;
+  total: string;
+  lines: { line_no: number; supplier_name: string; quantity: string; unit_code: string | null; unit_price: string; amount: string }[];
+};
+export type Explanation = {
+  status: "queued" | "processing" | "ready" | "failed";
+  error: string | null;
+  dropped: number;
+  stale: boolean;
+  statements: { text: string; cites: { field: string; value: string | null }[] }[];
+};
+export type AwardPolicy = { high_value_threshold: string; high_value_category_ids: string[]; notify_unsuccessful: boolean };
+
+export const awardSettings = {
+  criteria: () => request<Criterion[]>("GET", "/settings/evaluation-criteria"),
+  saveCriteria: (criteria: { name: string; kind: Criterion["kind"]; weight: number }[]) =>
+    request<Criterion[]>("PUT", "/settings/evaluation-criteria", { criteria }),
+  policy: () => request<AwardPolicy>("GET", "/settings/award-policy"),
+  savePolicy: (policy: AwardPolicy) => request<AwardPolicy>("PUT", "/settings/award-policy", policy),
+  categories: () => request<{ id: string; name: string }[]>("GET", "/item-categories"),
+};

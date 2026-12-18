@@ -432,6 +432,7 @@ class RfqInvitation(Base):
     reminded_at: Mapped[datetime | None]
     revision_until: Mapped[datetime | None]
     revision_reason: Mapped[str | None]
+    outcome: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -444,6 +445,90 @@ class RfqEvent(Base):
     kind: Mapped[str]
     detail: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class QuoteEvaluation(Base):
+    __tablename__ = "quote_evaluations"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    versions: Mapped[dict] = mapped_column(JSONB)
+    criteria: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    manual_scores: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    active: Mapped[bool] = mapped_column(server_default="true")
+    created_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class EvaluationCriterion(Base):
+    __tablename__ = "evaluation_criteria"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    key: Mapped[str]
+    name: Mapped[str]
+    kind: Mapped[str]
+    weight: Mapped[int]
+    position: Mapped[int]
+
+
+class SupplierAward(Base):
+    __tablename__ = "supplier_awards"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    evaluation_id: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    justification: Mapped[str]
+    override_reason: Mapped[str | None]
+    total: Mapped[Decimal]
+    required_permission: Mapped[str]
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    recommended_by: Mapped[uuid.UUID | None]
+    decided_by: Mapped[uuid.UUID | None]
+    decided_at: Mapped[datetime | None]
+    decision_reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierAwardLine(Base):
+    __tablename__ = "supplier_award_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    award_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    supplier_id: Mapped[uuid.UUID]
+    version_id: Mapped[uuid.UUID]
+    quantity: Mapped[Decimal]
+    unit_code: Mapped[str | None]
+    unit_price: Mapped[Decimal]
+    discount_pct: Mapped[Decimal]
+    tax_rate: Mapped[Decimal]
+    amount: Mapped[Decimal]
+
+
+class EvaluationExplanation(Base):
+    __tablename__ = "evaluation_explanations"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    evaluation_id: Mapped[uuid.UUID]
+    payload: Mapped[dict] = mapped_column(JSONB)
+    aliases: Mapped[dict] = mapped_column(JSONB)
+    payload_hash: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    statements: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    dropped: Mapped[int] = mapped_column(server_default="0")
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+    model: Mapped[str | None]
+    prompt_version: Mapped[str | None]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    duration_ms: Mapped[int | None]
+    error: Mapped[str | None]
+    locked_until: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class RfqAttachment(Base):

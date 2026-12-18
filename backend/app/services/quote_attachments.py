@@ -10,13 +10,15 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core import queue
 from app.models.tables import QuoteAttachment, QuoteExtraction, SupplierQuoteVersion
-from app.services import files, quotes
+from app.services import files, quotes, throttle
 from app.services.masters import Missing
 from app.services.portal import PortalContext
 from app.services.storage import Storage
 
 log = logging.getLogger("docuflow.quote_attachments")
 MAX_ATTACHMENTS = 10
+# Each reading is a paid model call, and removing a file and sending it again would otherwise have no end.
+READS_PER_DAY = 20
 
 
 class TooMany(Exception):
@@ -31,14 +33,14 @@ def add(context: PortalContext, storage: Storage, rfq_id: uuid.UUID, incoming: I
         raise quotes.NoDraft("Save your quote before attaching a file.")
     stored: list[str] = []
     try:
-        return _add(context, storage, draft, list(incoming), stored)
+        return _add(context, storage, rfq_id, draft, list(incoming), stored)
     except BaseException:
         context.db.rollback()
         files.discard(storage, context.tenant_id, stored)
         raise
 
 
-def _add(context, storage, draft, incoming, stored):
+def _add(context, storage, rfq_id, draft, incoming, stored):
     existing = context.db.scalar(
         select(func.count()).select_from(QuoteAttachment).where(QuoteAttachment.tenant_id == context.tenant_id, QuoteAttachment.version_id == draft.id)
     )
@@ -68,13 +70,16 @@ def _add(context, storage, draft, incoming, stored):
         queued = []
         for attachment_id, extension in readings:
             reading_id = uuid.uuid4()
+            read = extension != "xlsx" and throttle.take(
+                "quote-read", f"{context.tenant_id}:{context.supplier_id}:{rfq_id}", READS_PER_DAY, 24 * 60 * 60
+            )
             context.db.execute(
                 insert(QuoteExtraction).values(
                     id=reading_id, tenant_id=context.tenant_id, version_id=draft.id, attachment_id=attachment_id,
-                    supplier_id=context.supplier_id, status="unsupported" if extension == "xlsx" else "queued",
+                    supplier_id=context.supplier_id, status="queued" if read else "unsupported",
                 )
             )
-            if extension != "xlsx":
+            if read:
                 queued.append(reading_id)
         context.db.commit()
     except DBAPIError as error:  # the deadline passed while uploading

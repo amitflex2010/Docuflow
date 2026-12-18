@@ -50,7 +50,7 @@ export function totals(lines: FormLine[], freight: string) {
 
 type Props = { rfq: PortalRfq; onChanged?: () => void };
 
-export default function PortalQuote({ rfq }: Props) {
+export default function PortalQuote({ rfq, onChanged }: Props) {
   const [view, setView] = useState<QuoteView | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
@@ -98,6 +98,7 @@ export default function PortalQuote({ rfq }: Props) {
           draft={draft}
           onView={setView}
           onError={setError}
+          onSubmitted={onChanged}
         />
       )}
     </section>
@@ -168,11 +169,13 @@ function Draft({
   draft,
   onView,
   onError,
+  onSubmitted,
 }: {
   rfq: PortalRfq;
   draft: QuoteVersion | null;
   onView: (view: QuoteView) => void;
   onError: (message: string) => void;
+  onSubmitted?: () => void;
 }) {
   const [header, setHeader] = useState({
     valid_until: plain(draft?.valid_until),
@@ -192,6 +195,7 @@ function Draft({
         tax_rate: saved ? saved.tax_rate : "0",
         line_delivery_days: plain(saved?.line_delivery_days?.toString()),
         no_bid: saved?.no_bid ?? false,
+        spec_response: plain(saved?.spec_response),
       };
     }),
   );
@@ -216,6 +220,7 @@ function Draft({
       tax_rate: lines[i].tax_rate || "0",
       line_delivery_days: lines[i].line_delivery_days === "" ? null : Number(lines[i].line_delivery_days),
       no_bid: lines[i].no_bid,
+      spec_response: lines[i].spec_response.trim() || null,
     })),
   });
 
@@ -236,6 +241,7 @@ function Draft({
     guard(async () => {
       onView(await portalApi.saveQuote(rfq.id, body())); // what is on screen is what gets submitted
       onView(await portalApi.submitQuote(rfq.id));
+      onSubmitted?.(); // the request itself changed: this supplier has now responded
     });
   const set = (name: keyof typeof header) => (event: { target: { value: string } }) => setHeader({ ...header, [name]: event.target.value });
   const setLine = (index: number, change: Partial<(typeof lines)[number]>) => setLines(lines.map((l, i) => (i === index ? { ...l, ...change } : l)));
@@ -285,6 +291,12 @@ function Draft({
             <tr key={l.line_no}>
               <td>
                 {l.description} <small>({Number(l.quantity)} {l.unit_code ?? ""} requested)</small>
+                {l.specification && (
+                  <label>
+                    <small>Asked: {l.specification}</small>
+                    <input aria-label={`Your specification, line ${l.line_no}`} value={lines[i].spec_response} maxLength={500} placeholder="Your answer" onChange={(e) => setLine(i, { spec_response: e.target.value })} />
+                  </label>
+                )}
               </td>
               <td>
                 <input aria-label={`Quantity, line ${l.line_no}`} inputMode="decimal" value={lines[i].quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />

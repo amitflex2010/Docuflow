@@ -155,6 +155,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
             {rfq.number} · {rfq.buyer_name} · {state(rfq)} · closes {when(rfq.deadline)}
           </p>
           {!rfq.accepting && <p role="status">This request is {state(rfq)}. It is not accepting responses.</p>}
+          {rfq.outcome && <p role="status">{rfq.outcome === "selected" ? "Your quotation was selected." : "Your quotation was not selected."}</p>}
           {rfq.specification && <p>{rfq.specification}</p>}
           {rfq.delivery_terms && <p>Delivery: {rfq.delivery_terms}</p>}
           {rfq.payment_terms && <p>Payment: {rfq.payment_terms}</p>}
@@ -180,7 +181,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
               </ul>
             </>
           )}
-          <PortalQuote rfq={rfq} />
+          <PortalQuote rfq={rfq} onChanged={reload} />
           <PortalClarifications rfq={rfq} />
           {rfq.accepting && ["invited", "viewed"].includes(rfq.invitation_status) && (
             <div>

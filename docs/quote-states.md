@@ -19,7 +19,7 @@ A supplier may save, attach, submit or revise only while `quote_may_edit` is tru
 - its own invitation is not `declined`, and
 - the RFQ is `published` with a future deadline, **or** the buyer gave this supplier a **revision grant** that has not run out (the RFQ may be `published` or `closed`).
 
-A cancelled or draft RFQ never accepts quotes, grant or not. The API checks first to give a readable answer; the database refuses even if the API is bypassed.
+A cancelled or draft RFQ never accepts quotes, grant or not, and neither does one under evaluation or awarded. The API checks first to give a readable answer; the database refuses even if the API is bypassed.
 
 ## Totals
 
@@ -74,6 +74,8 @@ Anything doubtful ends in `needs_review` with an issue in plain words:
 | `currency_not_inr` | priced in another currency |
 
 A missing OpenAI key, no credit, or a refused key shows the supplier only *"Automatic reading is not available right now"*; the reason is in the worker log. A reading stuck in `processing` after its worker dies is re-queued by a sweep every 5 minutes.
+
+A supplier may have at most 20 files read per RFQ in 24 hours; further files are stored and not read. A line whose RFQ line has a specification has a box for the supplier's answer.
 
 **What leaves your machine:** the text of a supplier's quote file is sent to OpenAI with storage turned off, like invoices. Tell suppliers, check OpenAI's data terms, and keep a spending limit on the account.
 

@@ -151,3 +151,24 @@ def send_reminders(window: timedelta = REMINDER_WINDOW) -> int:
         except Exception:
             log.exception("an RFQ reminder could not be prepared")
     return attempted
+
+
+def selected_text(buyer: str, number: str, title: str, when: str, link: str) -> tuple[str, str]:
+    return (
+        f"{buyer} has selected your quotation: {number}",
+        f"{buyer} has selected your quotation for {number} ({title}). They will be in touch about the order.\n\n{link}",
+    )
+
+
+def unsuccessful_text(buyer: str, number: str, title: str, when: str, link: str) -> tuple[str, str]:
+    return (
+        f"Your quotation was not selected: {number}",
+        f"Thank you for quoting for {number} ({title}). {buyer} has not selected your quotation this time.\n\n{link}",
+    )
+
+
+def send_outcomes(tenant_id: uuid.UUID, deliveries: list[dict]) -> None:
+    """Runs after an award's approval has committed. Neither message names another supplier or a price."""
+    for delivery in deliveries:
+        compose = selected_text if delivery["selected"] else unsuccessful_text
+        _notify(tenant_id, delivery, compose, "outcome_email_sent", "outcome_email_failed")

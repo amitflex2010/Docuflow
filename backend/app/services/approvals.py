@@ -42,14 +42,21 @@ class ReasonRequired(Exception):
     pass
 
 
-def _policy(context: TenantContext, object_type: str) -> ApprovalPolicy:
+class Refused(Exception):
+    """Cannot be approved as things stand now."""
+
+    def __init__(self, message: str):
+        self.message = message
+
+
+def _policy(context: TenantContext, object_type: str, steps: list = DEFAULT_STEPS) -> ApprovalPolicy:
     """The active policy, created on first use. Two first uses at once make one row."""
     context.db.execute(
         text(
             "INSERT INTO approval_policies (tenant_id, object_type, version, steps, active) "
             "VALUES (:t, :o, 1, CAST(:s AS jsonb), true) ON CONFLICT (tenant_id, object_type, version) DO NOTHING"
         ),
-        {"t": context.tenant_id, "o": object_type, "s": json.dumps(DEFAULT_STEPS)},
+        {"t": context.tenant_id, "o": object_type, "s": json.dumps(steps)},
     )
     return context.db.scalar(
         select(ApprovalPolicy)
@@ -154,7 +161,9 @@ def _total(requisition_id):
 
 
 def inbox(context: TenantContext) -> list[dict]:
-    """Pending tasks this person may act on, never their own requisitions."""
+    """Pending requisitions and awards this person may act on, never their own."""
+    from app.services import awards  # awards builds on this module
+
     rows = context.db.execute(
         select(ApprovalTask, Requisition, _total(Requisition.id).label("total"))
         .join(ApprovalInstance, ApprovalInstance.id == ApprovalTask.instance_id)
@@ -169,10 +178,12 @@ def inbox(context: TenantContext) -> list[dict]:
     ).all()
     roles_by_user = _member_roles(context)
     rows = [row for row in rows if _may_take(context, row[0], roles_by_user)]
-    return [
+    return awards.inbox(context) + [
         {
             "task_id": task.id,
             "step_no": task.step_no,
+            "object_type": REQUISITION,
+            "object_id": requisition.id,
             "requisition_id": requisition.id,
             "number": requisition.number,
             "title": requisition.title,
@@ -189,7 +200,8 @@ def inbox(context: TenantContext) -> list[dict]:
 OUTCOMES = {"approve": ("approved", "requisition.approved"), "reject": ("rejected", "requisition.rejected"), "return": ("returned", "requisition.returned")}
 
 
-def decide(context: TenantContext, task_id: uuid.UUID, action: str, reason: str | None) -> None:
+def decide(context: TenantContext, task_id: uuid.UUID, action: str, reason: str | None) -> list[dict]:
+    """Returns the emails to send once the decision has committed."""
     task = context.db.scalar(
         select(ApprovalTask).where(ApprovalTask.tenant_id == context.tenant_id, ApprovalTask.id == task_id).with_for_update()
     )
@@ -198,6 +210,11 @@ def decide(context: TenantContext, task_id: uuid.UUID, action: str, reason: str 
     instance = context.db.scalar(
         select(ApprovalInstance).where(ApprovalInstance.tenant_id == context.tenant_id, ApprovalInstance.id == task.instance_id)
     )
+    reason = (reason or "").strip() or None
+    if instance.object_type != REQUISITION:
+        from app.services import awards
+
+        return awards.decide(context, task, instance, action, reason)
     requisition = context.db.scalar(
         select(Requisition).where(Requisition.tenant_id == context.tenant_id, Requisition.id == instance.object_id).with_for_update()
     )
@@ -206,7 +223,6 @@ def decide(context: TenantContext, task_id: uuid.UUID, action: str, reason: str 
         raise Forbidden
     if task.status != "pending" or requisition.status != "submitted":
         raise WrongState
-    reason = (reason or "").strip() or None
     if action != "approve" and reason is None:
         raise ReasonRequired
     outcome, audit_action = OUTCOMES[action]
@@ -223,3 +239,4 @@ def decide(context: TenantContext, task_id: uuid.UUID, action: str, reason: str 
         )
     )
     context.db.commit()
+    return []
