@@ -3,8 +3,8 @@ import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile
 
 from app.api.deps import TenantContext, require
-from app.schemas import clarifications as cs, quotes as qs, requisitions as req_schemas, rfqs as s
-from app.services import clarifications, evaluations, files, masters, quote_review, rfq_attachments, rfq_mail, rfqs
+from app.schemas import clarifications as cs, comparison as cmp, quotes as qs, requisitions as req_schemas, rfqs as s
+from app.services import clarifications, comparison, evaluations, files, masters, quote_review, rfq_attachments, rfq_mail, rfqs
 from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1", tags=["rfqs"])
@@ -131,6 +131,11 @@ def start_evaluation(rfq_id: uuid.UUID, context: TenantContext = Depends(can_man
 @router.post("/rfqs/{rfq_id}/evaluation/reopen", response_model=s.RfqOut)
 def reopen_evaluation(rfq_id: uuid.UUID, body: s.ReasonIn, context: TenantContext = Depends(can_manage)):
     return guarded(lambda: evaluations.reopen(context, rfq_id, body.reason))
+
+
+@router.get("/rfqs/{rfq_id}/comparison", response_model=cmp.ComparisonOut)
+def compare(rfq_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: comparison.view(context, rfq_id))
 
 
 @router.get("/rfqs/{rfq_id}/quotes", response_model=qs.ReviewOut)
