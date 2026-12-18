@@ -102,6 +102,7 @@ test("a supplier fills a quote, sees live totals, saves a draft and submits afte
 
   await user.click(screen.getByRole("button", { name: "Submit quote" }));
   expect(screen.getByText(/cannot be edited afterwards/i)).toBeTruthy();
+  expect(screen.getByText(/revised version while the request is open/i)).toBeTruthy();
   expect(calls.some((c) => c.key === "POST /api/v1/portal/rfqs/q1/quote/submit")).toBe(false); // not yet
   await user.click(screen.getByRole("button", { name: "Yes, submit" }));
   await waitFor(() => expect(screen.getByText(/Submitted/)).toBeTruthy());
@@ -143,7 +144,7 @@ test("a submitted version is read-only and Revise appears only when it is allowe
   fakeApi(portalRoutes({ "GET /api/v1/portal/rfqs/q1/quote": () => ({ status: 200, body: view({ can_edit: false, can_revise: false, versions: [submitted()] }) }) }));
   await openRfq();
   expect(await screen.findByText(/Version 1/)).toBeTruthy();
-  expect(screen.getByText("5944.10")).toBeTruthy();
+  expect(screen.getByText("Total").parentElement!.textContent).toBe("Total5944.10"); // label and figure stay together
   expect(screen.queryByRole("button", { name: "Revise" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
 });
@@ -222,6 +223,29 @@ test("a file is uploaded, read, shown beside the draft with its issues, and appl
   await waitFor(() => expect(screen.getByLabelText("Delivery days")).toHaveProperty("value", "10"));
   expect(calls.find((c) => c.key.endsWith("/apply"))!.body).toEqual({ edit_version: 1 });
   expect(screen.getByLabelText("Unit price, line 1")).toHaveProperty("value", "50.0000");
+});
+
+test("files attached to a draft are listed, can be opened and can be removed before submitting", async () => {
+  const file = { id: "a1", filename: "wrong-customer.pdf", content_type: "application/pdf", size_bytes: 10 };
+  let current = view({ versions: [version({ attachments: [file] })] });
+  const open = vi.fn();
+  vi.stubGlobal("open", open);
+  const calls = fakeApi(
+    portalRoutes({
+      "GET /api/v1/portal/rfqs/q1/quote": () => ({ status: 200, body: current }),
+      "GET /api/v1/portal/rfqs/q1/quote/attachments/a1/file": () => ({ status: 200, body: { url: "http://files.test/a1" } }),
+      "DELETE /api/v1/portal/rfqs/q1/quote/attachments/a1": () => {
+        current = view({ versions: [version()] });
+        return { status: 204 };
+      },
+    }),
+  );
+  const user = await openRfq();
+  await user.click(await screen.findByRole("button", { name: "Open wrong-customer.pdf" }));
+  await waitFor(() => expect(open).toHaveBeenCalledWith("http://files.test/a1", "_blank", "noopener"));
+  await user.click(screen.getByRole("button", { name: "Remove wrong-customer.pdf" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Remove wrong-customer.pdf" })).toBeNull());
+  expect(calls.some((c) => c.key === "DELETE /api/v1/portal/rfqs/q1/quote/attachments/a1")).toBe(true);
 });
 
 test("a supplier asks a question and sees it listed", async () => {
@@ -325,6 +349,7 @@ test("after the RFQ closes the buyer sees each supplier's latest quote and older
   expect(within(section).getByText(/latest: version 2/i)).toBeTruthy();
   expect(within(section).getByText(/version 1/i)).toBeTruthy();
   expect(within(section).getByText("5944.10")).toBeTruthy();
+  expect(screen.getByText("Total").parentElement!.textContent).toBe("Total4770.00");
 });
 
 test("the buyer allows one supplier to revise, with a reason", async () => {

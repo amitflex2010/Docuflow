@@ -110,18 +110,28 @@ function Submitted({ version }: { version: QuoteVersion }) {
       <h4>Version {version.version_no}</h4>
       <p>Submitted {when(version.submitted_at)}. This version can no longer be edited.</p>
       <dl>
-        <dt>Valid until</dt>
-        <dd>{version.valid_until}</dd>
-        <dt>Delivery</dt>
-        <dd>{version.delivery_days} days</dd>
-        <dt>Subtotal</dt>
-        <dd>{version.subtotal}</dd>
-        <dt>Tax</dt>
-        <dd>{version.tax_total}</dd>
-        <dt>Total</dt>
-        <dd>
-          <strong>{version.grand_total}</strong>
-        </dd>
+        <div>
+          <dt>Valid until</dt>
+          <dd>{version.valid_until}</dd>
+        </div>
+        <div>
+          <dt>Delivery</dt>
+          <dd>{version.delivery_days} days</dd>
+        </div>
+        <div>
+          <dt>Subtotal</dt>
+          <dd>{version.subtotal}</dd>
+        </div>
+        <div>
+          <dt>Tax</dt>
+          <dd>{version.tax_total}</dd>
+        </div>
+        <div>
+          <dt>Total</dt>
+          <dd>
+            <strong>{version.grand_total}</strong>
+          </dd>
+        </div>
       </dl>
       <ul>
         {version.lines.map((l) => (
@@ -242,7 +252,7 @@ function Draft({
         Freight
         <input inputMode="decimal" value={header.freight} onChange={set("freight")} />
       </label>
-      <table>
+      <table className="quote-lines">
         <thead>
           <tr>
             <th>Item</th>
@@ -301,7 +311,7 @@ function Draft({
       )}
       {confirming && (
         <div role="group" aria-label="Confirm submit">
-          <p>Once submitted, this version cannot be edited afterwards. You can send a revision only if the buyer allows it.</p>
+          <p>Once submitted, this version cannot be edited afterwards. You can send a revised version while the request is open, or later if the buyer allows it.</p>
           <button type="button" disabled={busy} onClick={submit}>
             Yes, submit
           </button>{" "}
@@ -349,6 +359,26 @@ function Files({ rfq, draft, onView, onError }: { rfq: PortalRfq; draft: QuoteVe
     }
   }
 
+  async function open(attachmentId: string) {
+    onError("");
+    try {
+      window.open((await portalApi.quoteFileLink(rfq.id, attachmentId)).url, "_blank", "noopener");
+    } catch (problem) {
+      onError((problem as Error).message);
+    }
+  }
+
+  async function remove(attachmentId: string) {
+    onError("");
+    try {
+      await portalApi.removeQuoteFile(rfq.id, attachmentId);
+      onView(await portalApi.quote(rfq.id));
+      await refresh();
+    } catch (problem) {
+      onError((problem as Error).message);
+    }
+  }
+
   async function apply(reading: Extraction) {
     if (!draft) return;
     onError("");
@@ -370,6 +400,21 @@ function Files({ rfq, draft, onView, onError }: { rfq: PortalRfq; draft: QuoteVe
         </label>
       ) : (
         <p>Save a draft first, then you can attach your quotation file and have it read for you.</p>
+      )}
+      {draft && draft.attachments.length > 0 && (
+        <ul>
+          {draft.attachments.map((a) => (
+            <li key={a.id}>
+              {a.filename}{" "}
+              <button type="button" aria-label={`Open ${a.filename}`} onClick={() => open(a.id)}>
+                Open
+              </button>{" "}
+              <button type="button" aria-label={`Remove ${a.filename}`} onClick={() => remove(a.id)}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {notes.map((n) => (
         <p key={n} role="status">

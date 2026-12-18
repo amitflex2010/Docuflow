@@ -39,16 +39,24 @@ export default function RfqQuotes({ rfq }: { rfq: Rfq }) {
               Latest: version {q.latest.version_no}, submitted {when(q.latest.submitted_at)}
             </p>
             <dl>
-              <dt>Total</dt>
-              <dd>
-                <strong>{q.latest.grand_total}</strong>
-              </dd>
-              <dt>Delivery</dt>
-              <dd>{q.latest.delivery_days} days</dd>
-              <dt>Valid until</dt>
-              <dd>{q.latest.valid_until}</dd>
-              <dt>Payment</dt>
-              <dd>{q.latest.payment_terms ?? "not stated"}</dd>
+              <div>
+                <dt>Total</dt>
+                <dd>
+                  <strong>{q.latest.grand_total}</strong>
+                </dd>
+              </div>
+              <div>
+                <dt>Delivery</dt>
+                <dd>{q.latest.delivery_days} days</dd>
+              </div>
+              <div>
+                <dt>Valid until</dt>
+                <dd>{q.latest.valid_until}</dd>
+              </div>
+              <div>
+                <dt>Payment</dt>
+                <dd>{q.latest.payment_terms ?? "not stated"}</dd>
+              </div>
             </dl>
             <ul>
               {q.history.map((h) => (
