@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { access, awardSettings, orderApi, procurement, ROLES, type AwardPolicy, type Criterion, type Member, type OrgSettings } from "../services/api";
+import { access, awardSettings, orderApi, procurement, ROLES, type AwardPolicy, type Criterion, type Member, type OrgSettings, matchApi, type MatchPolicy } from "../services/api";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -41,6 +41,7 @@ export default function Settings({ permissions }: { permissions: string[] }) {
       {canEdit && <Scoring />}
       {canEdit && <AwardApproval />}
       {canEdit && <OrderApproval />}
+      {canEdit && <Matching />}
     </section>
   );
 }
@@ -370,6 +371,107 @@ function OrderApproval() {
           </label>
           {message && <p role="status">{message}</p>}
           <button type="submit">Save order policy</button>
+        </>
+      )}
+    </form>
+  );
+}
+
+const MODES: [string, string][] = [
+  ["order", "The order only (services)"],
+  ["receipt", "The order and what was received"],
+  ["inspection", "The order, receipts and what passed inspection"],
+];
+
+function Matching() {
+  const [policy, setPolicy] = useState<MatchPolicy | null>(null);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const report = (problem: unknown) => setError((problem as Error).message);
+    matchApi.policy().then(setPolicy, report);
+    awardSettings.categories().then(setCategories, report);
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setMessage("");
+    setError("");
+    const { version, ...body } = policy!;
+    try {
+      setPolicy(await matchApi.savePolicy(body));
+      setMessage("Saved. It applies to invoices matched from now on.");
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  }
+
+  const change = (values: Partial<MatchPolicy>) => setPolicy({ ...policy!, ...values });
+  const rule = (index: number, values: object) =>
+    change({ categories: policy!.categories.map((r, i) => (i === index ? { ...r, ...values } : r)) });
+  const modes = MODES.map(([value, name]) => (
+    <option key={value} value={value}>
+      {name}
+    </option>
+  ));
+  const number = (name: string, value: string, set: (value: string) => void) => (
+    <label>
+      {name}
+      <input type="number" min="0" step="any" required value={value} onChange={(e) => set(e.target.value)} />
+    </label>
+  );
+
+  return (
+    <form onSubmit={submit}>
+      <h3>Invoice matching</h3>
+      {error && <p role="alert">{error}</p>}
+      {policy && (
+        <>
+          <label>
+            Compare invoices with
+            <select value={policy.mode} onChange={(e) => change({ mode: e.target.value })}>
+              {modes}
+            </select>
+          </label>
+          {number("Quantity tolerance %", policy.quantity_pct, (v) => change({ quantity_pct: v }))}
+          {number("Price tolerance %", policy.price_pct, (v) => change({ price_pct: v }))}
+          {number("Tax and total tolerance (Rs)", policy.amount, (v) => change({ amount: v }))}
+          {policy.categories.map((r, index) => (
+            <fieldset key={index}>
+              <label>
+                Category, rule {index + 1}
+                <select required value={r.category_id} onChange={(e) => rule(index, { category_id: e.target.value })}>
+                  <option value="">Choose one</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Compare with, rule {index + 1}
+                <select value={r.mode} onChange={(e) => rule(index, { mode: e.target.value })}>
+                  {modes}
+                </select>
+              </label>
+              {number(`Quantity %, rule ${index + 1}`, r.quantity_pct, (v) => rule(index, { quantity_pct: v }))}
+              {number(`Price %, rule ${index + 1}`, r.price_pct, (v) => rule(index, { price_pct: v }))}
+              <button type="button" className="link" onClick={() => change({ categories: policy.categories.filter((_, i) => i !== index) })}>
+                Remove rule {index + 1}
+              </button>
+            </fieldset>
+          ))}
+          <button
+            type="button"
+            className="link"
+            onClick={() => change({ categories: [...policy.categories, { category_id: "", mode: "receipt", quantity_pct: "0", price_pct: "0" }] })}
+          >
+            Add a category rule
+          </button>
+          {message && <p role="status">{message}</p>}
+          <button type="submit">Save matching policy</button>
         </>
       )}
     </form>

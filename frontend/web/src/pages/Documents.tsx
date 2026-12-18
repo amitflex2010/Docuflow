@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { documentsApi, type DocumentDetail, type DocumentRow } from "../services/api";
-import InvoiceReview, { FIELDS, InvoiceHistory } from "./InvoiceReview";
+import InvoiceReview, { FIELDS, InvoiceHistory, MatchPanel } from "./InvoiceReview";
 
 const STATUS: Record<string, string> = {
   queued: "Queued",
@@ -49,6 +49,14 @@ export default function Documents({ canUpload, canReview = false, pollMs = 3000 
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const changed = useCallback(
+    (next: DocumentDetail) => {
+      setDetail(next);
+      refresh();
+    },
+    [refresh],
+  );
 
   // Poll only while something is still being worked on.
   const working = rows?.some((r) => busy(r.status)) ?? false;
@@ -120,10 +128,6 @@ export default function Documents({ canUpload, canReview = false, pollMs = 3000 
 
   const shown = detail && detail.document.id === selected ? detail : null;
   const reading = shown && busy(shown.document.status);
-  const changed = (next: DocumentDetail) => {
-    setDetail(next);
-    refresh();
-  };
 
   return (
     <section>
@@ -168,6 +172,8 @@ export default function Documents({ canUpload, canReview = false, pollMs = 3000 
                 <td>
                   {row.status === "completed" || row.review_status === "rejected" ? REVIEW[row.review_status ?? "pending"] : ""}
                   {row.possible_duplicate && <small> Possible duplicate</small>}
+                  {row.match_status === "exception" && <small> Differs from the order</small>}
+                  {row.match_status === "matched" && <small> Matches the order</small>}
                 </td>
                 <td>{new Date(row.created_at).toLocaleString()}</td>
               </tr>
@@ -220,6 +226,7 @@ export default function Documents({ canUpload, canReview = false, pollMs = 3000 
               ) : (
                 shown.invoice && (
                   <>
+                    <MatchPanel detail={shown} />
                     <h3>Extracted fields</h3>
                     <p>
                       <small>
