@@ -129,6 +129,8 @@ def test_who_may_call_the_definer_functions(owner_engine, migrated):
         notice = "notify_dispatch(uuid, text, date, date, text, text, jsonb, uuid)"
         assert allowed("docuflow_supplier", notice) is True
         assert allowed("docuflow_app", notice) is False
+        assert allowed("docuflow_supplier", "supplier_order_receipts(uuid)") is True
+        assert allowed("docuflow_app", "supplier_order_receipts(uuid)") is False
 
 
 def test_an_invitation_creates_one_account_tied_to_its_supplier(supplier):

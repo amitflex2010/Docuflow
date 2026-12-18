@@ -67,7 +67,9 @@ def _versions(context: PortalContext, order_id: uuid.UUID) -> list[dict]:
 
 
 def detail(context: PortalContext, order_id: uuid.UUID) -> dict:
-    return {**_header(context, order_id), "versions": _versions(context, order_id), "notices": _notices(context, order_id)}
+    return {**_header(context, order_id), "versions": _versions(context, order_id), "notices": _notices(context, order_id),
+            "receipts": [dict(row._mapping) for row in context.db.execute(
+                text("SELECT * FROM supplier_order_receipts(:o)"), {"o": order_id})]}
 
 
 def _notices(context: PortalContext, order_id: uuid.UUID) -> list[dict]:

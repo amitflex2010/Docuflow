@@ -34,6 +34,9 @@ class ReceiptLineOut(BaseModel):
     description: str
     unit_code: str | None
     quantity: Decimal
+    accepted: Decimal
+    rejected: Decimal
+    undecided: Decimal
 
 
 class ReceiptOut(BaseModel):
@@ -52,6 +55,7 @@ class ReceiptOut(BaseModel):
     posted_at: datetime | None
     reversed_at: datetime | None
     reversal_reason: str | None
+    inspection_status: str
     lines: list[ReceiptLineOut]
 
 
@@ -64,3 +68,42 @@ class ReceivableOrder(BaseModel):
     lines: list[Balance]
     schedule: list[ScheduleOut]
     notices: list[NoticeOut]
+
+
+Quantity = Annotated[Decimal, Field(ge=0, lt=Decimal("1e12"), decimal_places=4)]
+
+
+class InspectionLine(BaseModel):
+    rfq_line_no: int
+    inspected: Positive
+    accepted: Quantity
+    rejected: Quantity
+    pending: Quantity
+    rejection_reason: Text | None = None
+
+
+class InspectionIn(BaseModel):
+    receipt_id: uuid.UUID
+    notes: Text | None = None
+    lines: Annotated[list[InspectionLine], Field(min_length=1, max_length=200)]
+
+
+class InspectionLineOut(BaseModel):
+    rfq_line_no: int
+    inspected: Decimal
+    accepted: Decimal
+    rejected: Decimal
+    pending: Decimal
+    rejection_reason: str | None
+
+
+class InspectionOut(BaseModel):
+    id: uuid.UUID
+    receipt_id: uuid.UUID
+    status: str
+    notes: str | None
+    inspected_by: uuid.UUID | None
+    inspected_at: datetime
+    reversed_at: datetime | None
+    reversal_reason: str | None
+    lines: list[InspectionLineOut]

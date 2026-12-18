@@ -21,6 +21,8 @@ from app.models.tables import (
     PurchaseOrder,
     PurchaseOrderLine,
     PurchaseOrderVersion,
+    QcInspection,
+    QcLine,
     Rfq,
     RfqInvitation,
     Supplier,
@@ -82,6 +84,18 @@ def lines_of(context: TenantContext, version_id: uuid.UUID) -> list[PurchaseOrde
     ))
 
 
+def decided(context: TenantContext, *where) -> dict[int, tuple[Decimal, Decimal]]:
+    """Per line, what posted inspections of posted receipts accepted and rejected."""
+    rows = context.db.execute(
+        select(QcLine.rfq_line_no, func.sum(QcLine.accepted), func.sum(QcLine.rejected))
+        .join(QcInspection, (QcInspection.tenant_id == QcLine.tenant_id) & (QcInspection.id == QcLine.inspection_id))
+        .join(GoodsReceipt, (GoodsReceipt.tenant_id == QcInspection.tenant_id) & (GoodsReceipt.id == QcInspection.receipt_id))
+        .where(QcLine.tenant_id == context.tenant_id, QcInspection.status == "posted", GoodsReceipt.status == "posted", *where)
+        .group_by(QcLine.rfq_line_no)
+    )
+    return {number: (accepted, rejected) for number, accepted, rejected in rows}
+
+
 def balances(context: TenantContext, order: PurchaseOrder) -> dict[int, dict]:
     """Per RFQ line of the sent version: ordered, and what the posted receipts add up to. Summed, never stored."""
     sent = current(context, order, order.sent_version)
@@ -91,13 +105,15 @@ def balances(context: TenantContext, order: PurchaseOrder) -> dict[int, dict]:
         .where(GoodsReceipt.tenant_id == context.tenant_id, GoodsReceipt.order_id == order.id, GoodsReceipt.status == "posted")
         .group_by(GoodsReceiptLine.rfq_line_no)
     ).all())
+    inspected = decided(context, GoodsReceipt.order_id == order.id)
     found = {}
     for line in lines_of(context, sent.id):
         got = received.get(line.rfq_line_no, Decimal(0))
+        accepted, rejected = inspected.get(line.rfq_line_no, (Decimal(0), Decimal(0)))
         found[line.rfq_line_no] = {
             "rfq_line_no": line.rfq_line_no, "description": line.description, "specification": line.specification,
             "unit_code": line.unit_code, "ordered": line.quantity, "received": got, "balance": max(line.quantity - got, Decimal(0)),
-            "accepted": Decimal(0), "rejected": Decimal(0), "undecided": got,
+            "accepted": accepted, "rejected": rejected, "undecided": got - accepted - rejected,
         }
     return found
 

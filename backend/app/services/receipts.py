@@ -1,11 +1,12 @@
 """Goods receipts. Every change locks the order first, so two receipts cannot both take the same balance.
 Nothing here returns a price: warehouse and quality staff work from quantities."""
 import uuid
+from decimal import Decimal
 
 from sqlalchemy import delete, func, select
 
 from app.api.deps import TenantContext
-from app.models.tables import AuditLog, GoodsReceipt, GoodsReceiptLine, PurchaseOrder, Supplier
+from app.models.tables import AuditLog, GoodsReceipt, GoodsReceiptLine, PurchaseOrder, QcInspection, Supplier
 from app.services import approvals, deliveries, rfqs
 from app.services import purchase_orders as orders
 from app.services import settings as org_settings
@@ -50,11 +51,18 @@ def view(context: TenantContext, receipt_id: uuid.UUID) -> dict:
         select(PurchaseOrder.number, Supplier.name)
         .join(Supplier, (Supplier.tenant_id == PurchaseOrder.tenant_id) & (Supplier.id == PurchaseOrder.supplier_id))
         .where(PurchaseOrder.tenant_id == context.tenant_id, PurchaseOrder.id == receipt.order_id)).one()
+    lines = [{k: getattr(line, k) for k in ("rfq_line_no", "description", "unit_code", "quantity")}
+             for line in lines_of(context, receipt.id)]
+    found = orders.decided(context, GoodsReceipt.id == receipt.id)
+    for line in lines:
+        line["accepted"], line["rejected"] = found.get(line["rfq_line_no"], (Decimal(0), Decimal(0)))
+        line["undecided"] = line["quantity"] - line["accepted"] - line["rejected"]
+    inspected = context.db.scalar(select(func.count()).select_from(QcInspection).where(
+        QcInspection.tenant_id == context.tenant_id, QcInspection.receipt_id == receipt.id, QcInspection.status == "posted"))
+    progress = "awaiting" if not inspected else "complete" if not any(line["undecided"] for line in lines) else "partial"
     return {
         **{c.name: getattr(receipt, c.name) for c in GoodsReceipt.__table__.columns},
-        "order_number": number, "supplier_name": supplier,
-        "lines": [{k: getattr(line, k) for k in ("rfq_line_no", "description", "unit_code", "quantity")}
-                  for line in lines_of(context, receipt.id)],
+        "order_number": number, "supplier_name": supplier, "inspection_status": progress, "lines": lines,
     }
 
 

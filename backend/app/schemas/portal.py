@@ -104,7 +104,16 @@ class PortalOrderVersion(BaseModel):
     lines: list[PortalOrderLine]
 
 
+class PortalReceived(BaseModel):
+    rfq_line_no: int
+    description: str
+    unit_code: str | None
+    received: Decimal
+    rejected: Decimal
+
+
 class PortalOrder(PortalOrderItem):
+    receipts: list[PortalReceived]
     versions: list[PortalOrderVersion]
     notices: list[NoticeOut]
 

@@ -791,6 +791,33 @@ class ReceiptAttachment(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class QcInspection(Base):
+    __tablename__ = "qc_inspections"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    receipt_id: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(server_default="posted")
+    notes: Mapped[str | None]
+    inspected_by: Mapped[uuid.UUID | None]
+    inspected_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    reversed_by: Mapped[uuid.UUID | None]
+    reversed_at: Mapped[datetime | None]
+    reversal_reason: Mapped[str | None]
+
+
+class QcLine(Base):
+    __tablename__ = "qc_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    inspection_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    inspected: Mapped[Decimal]
+    accepted: Mapped[Decimal]
+    rejected: Mapped[Decimal]
+    pending: Mapped[Decimal]
+    rejection_reason: Mapped[str | None]
+
+
 class PoAcknowledgement(Base):
     __tablename__ = "po_acknowledgements"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
