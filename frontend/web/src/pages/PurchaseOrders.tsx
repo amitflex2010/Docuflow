@@ -58,7 +58,7 @@ function List({ onOpen }: { onOpen: (id: string) => void }) {
       </label>
       {rows && rows.length === 0 && <p>No purchase orders.</p>}
       {rows && rows.length > 0 && (
-        <div className="matrix">
+        <div className="scroll">
           <table>
             <thead>
               <tr>
@@ -286,7 +286,7 @@ export function VersionView({ version }: { version: Omit<OrderVersion, "approval
       {version.delivery_terms && <p>Delivery: {version.delivery_terms}</p>}
       {version.payment_terms && <p>Payment: {version.payment_terms}</p>}
       {version.notes && <p>Notes: {version.notes}</p>}
-      <div className="matrix">
+      <div className="scroll">
         <table>
           <thead>
             <tr>
@@ -399,7 +399,7 @@ function DraftForm({ version, busy, onDirty, onSave }: { version: OrderVersion; 
         Freight (INR)
         <input type="number" min={0} step="any" value={head.freight} onChange={set("freight")} required />
       </label>
-      <div className="matrix">
+      <div className="scroll">
         <table>
           <thead>
             <tr>
