@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 
 from app.core.config import settings
 from app.core.db import SessionLocal, set_context
-from app.models.tables import AuditLog, PurchaseOrder, RfqInvitation, Supplier, Tenant, User
+from app.models.tables import AuditLog, PurchaseOrder, RfqInvitation, Supplier, Tenant, TenantUser, User
 from app.services import email, rfq_mail
 
 log = logging.getLogger("docuflow.po_mail")
@@ -103,4 +103,48 @@ def send_reminders(after: timedelta = REMINDER_AFTER) -> int:
             send(tenant_id, {"order_id": order_id, "number": claimed.number, "supplier_id": claimed.supplier_id, "to": to}, reminder_text)
         except Exception:
             log.exception("a purchase order reminder could not be prepared")
+    return attempted
+
+
+QC_HOLD_AFTER = timedelta(days=2)
+# (sweep, claim, subject, body): the claim marks first, so two sweeps at once cannot send twice.
+ALERTS = (
+    ("select tenant_id, order_id from po_overdue_deliveries(:now)",
+     "UPDATE purchase_orders o SET overdue_alerted_at = now() WHERE o.id = :i AND o.overdue_alerted_at IS NULL "
+     "AND o.status = 'acknowledged' RETURNING o.created_by, o.number AS number",
+     "Delivery overdue on {number}",
+     "Goods on purchase order {number} were expected and have not all arrived."),
+    ("select tenant_id, receipt_id from grn_qc_holds(:now, :after)",
+     "UPDATE goods_receipts r SET qc_alerted_at = now() FROM purchase_orders o WHERE r.id = :i AND r.qc_alerted_at IS NULL "
+     "AND r.status = 'posted' AND o.id = r.order_id RETURNING o.created_by, r.number AS number",
+     "{number} is waiting for quality inspection",
+     "Goods on receipt {number} have been waiting for a quality decision."),
+)
+
+
+def send_delivery_alerts(now: datetime | None = None, hold_after: timedelta = QC_HOLD_AFTER) -> int:
+    """Tell whoever raised an order, once, that goods are late or waiting for quality. Returns how many were attempted."""
+    now = now or datetime.now(timezone.utc)
+    attempted = 0
+    for sweep, claim, subject, body in ALERTS:
+        with SessionLocal() as db:
+            due = db.execute(text(sweep), {"now": now, "after": hold_after}).all()
+        for tenant_id, found_id in due:
+            try:
+                with SessionLocal() as db:
+                    set_context(db, tenant_id=tenant_id)
+                    claimed = db.execute(text(claim), {"i": found_id}).first()
+                    if claimed is None:
+                        continue
+                    person = db.scalar(select(User).join(TenantUser, TenantUser.user_id == User.id).where(
+                        TenantUser.tenant_id == tenant_id, User.id == claimed.created_by))
+                    to = person.email if person else None
+                    db.commit()
+                if to is None:
+                    continue
+                attempted += 1
+                email.send(to, subject.format(number=claimed.number),
+                           f"{body.format(number=claimed.number)} Sign in to see it.\n\n{settings.app_url}")
+            except Exception:
+                log.exception("a delivery alert could not be sent")
     return attempted

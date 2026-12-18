@@ -15,10 +15,10 @@ def test_worker_survives_crashes_without_losing_jobs():
     assert conf.task_time_limit < LOCK.total_seconds()
     # A dead worker's job is re-queued once its lock lapses: no longer than the hard time limit plus a minute.
     assert LOCK.total_seconds() == conf.task_time_limit + 60
-    assert {"process_document", "extract_quote", "sweep_stale_jobs", "sweep_stale_quote_extractions", "send_rfq_reminders", "close_expired_rfqs", "send_order_reminders"} <= set(celery_app.tasks)
+    assert {"process_document", "extract_quote", "sweep_stale_jobs", "sweep_stale_quote_extractions", "send_rfq_reminders", "close_expired_rfqs", "send_order_reminders", "send_delivery_alerts"} <= set(celery_app.tasks)
     scheduled = {e["task"]: e["schedule"] for e in conf.beat_schedule.values()}
     assert scheduled == {
-        "sweep_stale_jobs": 300.0, "sweep_stale_quote_extractions": 300.0, "send_rfq_reminders": 3600.0, "close_expired_rfqs": 300.0, "send_order_reminders": 3600.0,
+        "sweep_stale_jobs": 300.0, "sweep_stale_quote_extractions": 300.0, "send_rfq_reminders": 3600.0, "close_expired_rfqs": 300.0, "send_order_reminders": 3600.0, "send_delivery_alerts": 3600.0,
     }
 
 

@@ -29,6 +29,7 @@ celery_app.conf.update(
         "send-rfq-reminders": {"task": "send_rfq_reminders", "schedule": 3600.0},
         "close-expired-rfqs": {"task": "close_expired_rfqs", "schedule": 300.0},
         "send-order-reminders": {"task": "send_order_reminders", "schedule": 3600.0},
+        "send-delivery-alerts": {"task": "send_delivery_alerts", "schedule": 3600.0},
     },
 )
 
@@ -98,3 +99,8 @@ def close_expired_rfqs() -> int:
 @celery_app.task(name="send_order_reminders", ignore_result=True)
 def send_order_reminders() -> int:
     return po_mail.send_reminders()
+
+
+@celery_app.task(name="send_delivery_alerts", ignore_result=True)
+def send_delivery_alerts() -> int:
+    return po_mail.send_delivery_alerts()

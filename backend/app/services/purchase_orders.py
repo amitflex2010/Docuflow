@@ -15,10 +15,14 @@ from app.models.tables import (
     ApprovalPolicy,
     ApprovalTask,
     AuditLog,
+    GoodsReceipt,
+    GoodsReceiptLine,
     PoAcknowledgement,
     PurchaseOrder,
     PurchaseOrderLine,
     PurchaseOrderVersion,
+    QcInspection,
+    QcLine,
     Rfq,
     RfqInvitation,
     Supplier,
@@ -41,6 +45,10 @@ OBJECT = "purchase_order"
 APPROVE = "purchase_orders.approve"
 POLICY_DEFAULT = {"approve_every_order": False}
 DEFAULT_STEPS = [{"step": 1, "approver": "anyone", "permission": APPROVE, **POLICY_DEFAULT}]
+
+
+class GoodsReceived(Exception):
+    pass
 
 
 def receivable(order: PurchaseOrder) -> bool:
@@ -80,6 +88,50 @@ def lines_of(context: TenantContext, version_id: uuid.UUID) -> list[PurchaseOrde
     ))
 
 
+def decided(context: TenantContext, *where) -> dict[int, tuple[Decimal, Decimal]]:
+    """Per line, what posted inspections of posted receipts accepted and rejected."""
+    rows = context.db.execute(
+        select(QcLine.rfq_line_no, func.sum(QcLine.accepted), func.sum(QcLine.rejected))
+        .join(QcInspection, (QcInspection.tenant_id == QcLine.tenant_id) & (QcInspection.id == QcLine.inspection_id))
+        .join(GoodsReceipt, (GoodsReceipt.tenant_id == QcInspection.tenant_id) & (GoodsReceipt.id == QcInspection.receipt_id))
+        .where(QcLine.tenant_id == context.tenant_id, QcInspection.status == "posted", GoodsReceipt.status == "posted", *where)
+        .group_by(QcLine.rfq_line_no)
+    )
+    return {number: (accepted, rejected) for number, accepted, rejected in rows}
+
+
+def balances(context: TenantContext, order: PurchaseOrder) -> dict[int, dict]:
+    """Per RFQ line of the sent version: ordered, and what the posted receipts add up to. Summed, never stored."""
+    sent = current(context, order, order.sent_version)
+    received = dict(context.db.execute(
+        select(GoodsReceiptLine.rfq_line_no, func.sum(GoodsReceiptLine.quantity))
+        .join(GoodsReceipt, (GoodsReceipt.tenant_id == GoodsReceiptLine.tenant_id) & (GoodsReceipt.id == GoodsReceiptLine.receipt_id))
+        .where(GoodsReceipt.tenant_id == context.tenant_id, GoodsReceipt.order_id == order.id, GoodsReceipt.status == "posted")
+        .group_by(GoodsReceiptLine.rfq_line_no)
+    ).all())
+    inspected = decided(context, GoodsReceipt.order_id == order.id)
+    found = {}
+    for line in lines_of(context, sent.id):
+        got = received.get(line.rfq_line_no, Decimal(0))
+        accepted, rejected = inspected.get(line.rfq_line_no, (Decimal(0), Decimal(0)))
+        found[line.rfq_line_no] = {
+            "rfq_line_no": line.rfq_line_no, "description": line.description, "specification": line.specification,
+            "unit_code": line.unit_code, "ordered": line.quantity, "received": got, "balance": max(line.quantity - got, Decimal(0)),
+            "accepted": accepted, "rejected": rejected, "undecided": got - accepted - rejected,
+        }
+    return found
+
+
+def refresh_receipt_status(context: TenantContext, order: PurchaseOrder) -> None:
+    """Called with the order locked, whenever what was ordered or what was received changes."""
+    context.db.flush()
+    lines = balances(context, order).values()
+    if not any(line["received"] for line in lines):
+        order.receipt_status = "none"
+    else:
+        order.receipt_status = "full" if all(line["received"] >= line["ordered"] for line in lines) else "partial"
+
+
 def _recalculate(version: PurchaseOrderVersion, lines: list[PurchaseOrderLine]) -> None:
     """The same rounding as a submitted quote: each line and its tax to 2 decimals before they are added."""
     for line in lines:
@@ -116,7 +168,8 @@ def view(context: TenantContext, order_id: uuid.UUID) -> dict:
     ).all()
     name = context.db.scalar(select(Supplier.name).where(Supplier.tenant_id == context.tenant_id, Supplier.id == order.supplier_id))
     shown = next(v for v in versions if v.version_no == order.current_version)
-    return {**_item(order, shown, name), "differences": differences(context, order), "email_problem": _email_problem(context, order),
+    received = list(balances(context, order).values()) if order.sent_version else []
+    return {**_item(order, shown, name), "balances": received, "differences": differences(context, order), "email_problem": _email_problem(context, order),
             "responses": _responses(context, order), "closed_reason": _closed_reason(context, order), "versions": [_version_out(context, v) for v in versions]}
 
 
@@ -223,6 +276,12 @@ def update_draft(context: TenantContext, order_id: uuid.UUID, values: dict) -> d
     old = {line.line_no: line for line in lines_of(context, version.id)}
     if any(line["line_no"] not in old for line in values["lines"]):
         raise rfqs.Invalid("A line cannot be added to an order. It can only hold what was awarded.")
+    if order.sent_version:
+        wanted_by_line = {old[line["line_no"]].rfq_line_no: line["quantity"] for line in values["lines"]}
+        for number, line in balances(context, order).items():
+            if line["received"] and wanted_by_line.get(number, 0) < line["received"]:
+                raise rfqs.Invalid(f"{line['description']}: {_number(line['received'])} has already been received, "
+                                   "so the order cannot ask for less.")
     for key in ("delivery_address", "delivery_terms", "payment_terms", "expected_delivery", "notes", "freight"):
         setattr(version, key, values[key])
     kept = []
@@ -451,7 +510,8 @@ def _send(context: TenantContext, storage: Storage, order_id: uuid.UUID, stored:
         context.db.flush()
     version.status, version.sent_at, version.pdf_storage_key = "sent", now, key
     order.status, order.sent_version, order.acknowledged_version = "sent", version.version_no, None
-    order.reminded_at = None
+    order.reminded_at = order.overdue_alerted_at = None
+    refresh_receipt_status(context, order)
     delivery = delivery_for(context, order)
     _audit(context, "order.sent", order, version=version.version_no)
     context.db.commit()
@@ -563,6 +623,8 @@ def cancel(context: TenantContext, order_id: uuid.UUID, reason: str) -> tuple[di
     _may(context, order)
     if order.status in ENDED:
         raise rfqs.WrongState
+    if order.receipt_status != "none":
+        raise GoodsReceived
     now = context.db.scalar(select(func.now()))
     for task, instance in _waiting(context, order_id):
         task.status, task.decided_by, task.decided_at, task.reason = "returned", context.user_id, now, "The order was cancelled."
@@ -577,7 +639,8 @@ def cancel(context: TenantContext, order_id: uuid.UUID, reason: str) -> tuple[di
 def close(context: TenantContext, order_id: uuid.UUID, reason: str) -> dict:
     order = find(context, order_id, lock=True)
     _may(context, order)
-    if order.status != "acknowledged":
+    # With goods in, cancelling is not possible, so a revision nobody has accepted must not leave the order stuck.
+    if order.status != "acknowledged" and not (order.receipt_status != "none" and order.status in REVISABLE):
         raise rfqs.WrongState
     order.status = "closed"
     _audit(context, "order.closed", order, reason=reason)

@@ -40,7 +40,7 @@ const version = (status: string, extra = {}) => ({
 const order = (status: string, extra: Record<string, unknown> = {}) => ({
   id: "p1", number: "PO-2627-0001", status, rfq_id: "q1", award_id: "a1", supplier_id: "s1", supplier_name: "Acme Steels",
   current_version: 1, sent_version: null, acknowledged_version: null, total: "6394.10", expected_delivery: "2026-12-23",
-  created_at: "2026-12-18T05:00:00Z", differences: [], email_problem: false, responses: [], closed_reason: null,
+  created_at: "2026-12-18T05:00:00Z", differences: [], email_problem: false, responses: [], closed_reason: null, receipt_status: "none", balances: [],
   versions: [version(status === "sent" || status === "acknowledged" ? "sent" : "draft")], ...extra,
 });
 
@@ -48,6 +48,8 @@ const routes = (found: ReturnType<typeof order>, permissions = MANAGER, extra: R
   "GET /api/v1/auth/me": me(permissions),
   "GET /api/v1/purchase-orders": ok([found]),
   "GET /api/v1/purchase-orders/p1": ok(found),
+  "GET /api/v1/purchase-orders/p1/schedule": ok([]),
+  "GET /api/v1/purchase-orders/p1/notices": ok([]),
   ...extra,
 });
 

@@ -664,6 +664,8 @@ class PurchaseOrder(Base):
     sent_version: Mapped[int | None]
     acknowledged_version: Mapped[int | None]
     reminded_at: Mapped[datetime | None]
+    receipt_status: Mapped[str] = mapped_column(server_default="none")
+    overdue_alerted_at: Mapped[datetime | None]
     created_by: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -708,6 +710,114 @@ class PurchaseOrderLine(Base):
     discount_pct: Mapped[Decimal]
     tax_rate: Mapped[Decimal]
     amount: Mapped[Decimal]
+
+
+class PoDeliverySchedule(Base):
+    __tablename__ = "po_delivery_schedules"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    due_date: Mapped[date]
+    quantity: Mapped[Decimal]
+
+
+class DeliveryNotice(Base):
+    __tablename__ = "delivery_notices"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    challan_number: Mapped[str]
+    dispatched_on: Mapped[date]
+    expected_on: Mapped[date | None]
+    transporter: Mapped[str | None]
+    notes: Mapped[str | None]
+    supplier_user_id: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class DeliveryNoticeLine(Base):
+    __tablename__ = "delivery_notice_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    notice_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    description: Mapped[str]
+    unit_code: Mapped[str | None]
+    quantity: Mapped[Decimal]
+
+
+class GoodsReceipt(Base):
+    __tablename__ = "goods_receipts"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID]
+    number: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="draft")
+    received_on: Mapped[date]
+    challan_number: Mapped[str | None]
+    notes: Mapped[str | None]
+    override_reason: Mapped[str | None]
+    created_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    posted_by: Mapped[uuid.UUID | None]
+    posted_at: Mapped[datetime | None]
+    reversed_by: Mapped[uuid.UUID | None]
+    reversed_at: Mapped[datetime | None]
+    reversal_reason: Mapped[str | None]
+    qc_alerted_at: Mapped[datetime | None]
+
+
+class GoodsReceiptLine(Base):
+    __tablename__ = "goods_receipt_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    receipt_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    description: Mapped[str]
+    unit_code: Mapped[str | None]
+    quantity: Mapped[Decimal]
+
+
+class ReceiptAttachment(Base):
+    __tablename__ = "receipt_attachments"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    receipt_id: Mapped[uuid.UUID]
+    inspection_id: Mapped[uuid.UUID | None]
+    filename: Mapped[str]
+    content_type: Mapped[str]
+    size_bytes: Mapped[int]
+    storage_key: Mapped[str]
+    uploaded_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class QcInspection(Base):
+    __tablename__ = "qc_inspections"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    receipt_id: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(server_default="posted")
+    notes: Mapped[str | None]
+    inspected_by: Mapped[uuid.UUID | None]
+    inspected_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    reversed_by: Mapped[uuid.UUID | None]
+    reversed_at: Mapped[datetime | None]
+    reversal_reason: Mapped[str | None]
+
+
+class QcLine(Base):
+    __tablename__ = "qc_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    inspection_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    inspected: Mapped[Decimal]
+    accepted: Mapped[Decimal]
+    rejected: Mapped[Decimal]
+    pending: Mapped[Decimal]
+    rejection_reason: Mapped[str | None]
 
 
 class PoAcknowledgement(Base):

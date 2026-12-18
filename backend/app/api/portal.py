@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import get_db, get_supplier_db, set_supplier_context
+from app.schemas.deliveries import NoticeIn
 from app.schemas import clarifications as cs, portal as s, quotes as qs
 from app.schemas.requisitions import AttachmentUpload, FileLink
 from app.services import clarifications, files, masters, po_mail, po_portal, portal, quote_attachments, quote_extractions, quotes, supplier_accounts as accounts, throttle
@@ -230,6 +231,14 @@ def read_order(order_id: uuid.UUID, context: PortalContext = Depends(portal_cont
 def order_pdf(order_id: uuid.UUID, version: int | None = None, context: PortalContext = Depends(portal_context),
               storage: Storage = Depends(get_storage)):
     return {"url": _found(lambda: po_portal.pdf_url(context, storage, order_id, version))}
+
+
+@router.post("/orders/{order_id}/notices", status_code=201, response_model=s.PortalOrder)
+def notify(order_id: uuid.UUID, body: NoticeIn, context: PortalContext = Depends(portal_context)):
+    try:
+        return _found(lambda: po_portal.notify(context, order_id, body.model_dump()))
+    except po_portal.NoticeRefused as error:
+        raise HTTPException(error.status, error.message)
 
 
 @router.post("/orders/{order_id}/acknowledge", response_model=s.PortalOrder)

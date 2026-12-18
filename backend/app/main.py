@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
-from app.api import approvals, auth, documents, health, invitations, masters, portal, purchase_orders, requisitions, rfqs, settings, suppliers, tenancy
+from app.api import approvals, auth, documents, health, inspections, invitations, masters, portal, purchase_orders, receipts, requisitions, rfqs, settings, suppliers, tenancy
 from app.core.logging import configure_logging
 from app.middleware.body_limit import BodyLimit
 from app.middleware.origin import check_origin
@@ -41,6 +41,8 @@ app.include_router(approvals.router)
 app.include_router(rfqs.router)
 app.include_router(portal.router)
 app.include_router(purchase_orders.router)
+app.include_router(receipts.router)
+app.include_router(inspections.router)
 app.include_router(health.router)
 app.include_router(documents.router)
 

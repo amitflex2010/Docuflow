@@ -425,6 +425,7 @@ export const portalApi = {
   orders: () => request<PortalOrderItem[]>("GET", "/portal/orders"),
   order: (id: string) => request<PortalOrder>("GET", `/portal/orders/${id}`),
   orderPdf: (id: string, version: number) => request<{ url: string }>("GET", `/portal/orders/${id}/pdf?version=${version}`),
+  notify: (id: string, body: NoticeInput) => request<PortalOrder>("POST", `/portal/orders/${id}/notices`, body),
   answerOrder: (id: string, body: { version_no: number; decision: string; note: string | null }) =>
     request<PortalOrder>("POST", `/portal/orders/${id}/acknowledge`, body),
   clarifications: (id: string) => request<PortalClarification[]>("GET", `/portal/rfqs/${id}/clarifications`),
@@ -504,6 +505,7 @@ export const awardSettings = {
 };
 
 export type OrderLine = {
+  rfq_line_no: number;
   line_no: number;
   description: string;
   specification: string | null;
@@ -538,6 +540,8 @@ export type OrderDetail = OrderRow & {
   differences: string[];
   email_problem: boolean;
   closed_reason: string | null;
+  receipt_status: string;
+  balances: Balance[];
   responses: { version_no: number; decision: string; note: string | null; answered_by: string | null; created_at: string }[];
   versions: OrderVersion[];
 };
@@ -552,7 +556,68 @@ export type OrderDraft = {
   lines: { line_no: number; quantity: string; unit_price: string; discount_pct: string; tax_rate: string }[];
 };
 export type PortalOrderItem = { id: string; number: string; status: string; sent_version: number; total: string; buyer_name: string };
-export type PortalOrder = PortalOrderItem & { versions: Omit<OrderVersion, "approvals" | "edit_version">[] };
+export type PortalOrder = PortalOrderItem & {
+  versions: Omit<OrderVersion, "approvals" | "edit_version">[];
+  notices: Notice[];
+  receipts: { rfq_line_no: number; description: string; unit_code: string | null; received: string; rejected: string }[];
+};
+export type Balance = {
+  rfq_line_no: number; description: string; unit_code: string | null; ordered: string; received: string; balance: string;
+  accepted: string; rejected: string; undecided: string;
+};
+export type ScheduleRow = { rfq_line_no: number; due_date: string; quantity: string };
+export type Notice = {
+  id: string; challan_number: string; dispatched_on: string; expected_on: string | null; transporter: string | null;
+  notes: string | null; lines: { rfq_line_no: number; description: string; unit_code: string | null; quantity: string }[];
+};
+export type NoticeInput = {
+  challan_number: string; dispatched_on: string; expected_on: string | null; transporter: string | null; notes: string | null;
+  lines: { line_no: number; quantity: string }[];
+};
+export type ReceivableOrder = {
+  id: string; number: string; supplier_name: string; receipt_status: string; expected_delivery: string;
+  lines: Balance[]; schedule: ScheduleRow[]; notices: Notice[];
+};
+export type Receipt = {
+  id: string; order_id: string; order_number: string; supplier_name: string; number: string; status: string; received_on: string;
+  challan_number: string | null; notes: string | null; override_reason: string | null; reversal_reason: string | null;
+  inspection_status: string;
+  lines: { rfq_line_no: number; description: string; unit_code: string | null; quantity: string; accepted: string; rejected: string; undecided: string }[];
+};
+export type ReceiptInput = {
+  order_id: string; received_on: string; challan_number: string | null; notes: string | null;
+  lines: { rfq_line_no: number; quantity: string }[];
+};
+export type Inspection = {
+  id: string; status: string; notes: string | null; inspected_at: string; reversal_reason: string | null;
+  lines: { rfq_line_no: number; inspected: string; accepted: string; rejected: string; pending: string; rejection_reason: string | null }[];
+};
+export type StoredFile = { id: string; filename: string };
+
+export const receiptApi = {
+  orders: () => request<ReceivableOrder[]>("GET", "/receipts/orders"),
+  list: (page: number) => request<Receipt[]>("GET", `/receipts${page > 1 ? `?page=${page}` : ""}`),
+  get: (id: string) => request<Receipt>("GET", `/receipts/${id}`),
+  create: (body: ReceiptInput) => request<Receipt>("POST", "/receipts", body),
+  post: (id: string, override_reason: string | null) => request<Receipt>("POST", `/receipts/${id}/post`, { override_reason }),
+  discard: (id: string) => request<Receipt>("POST", `/receipts/${id}/discard`),
+  reverse: (id: string, reason: string) => request<Receipt>("POST", `/receipts/${id}/reverse`, { reason }),
+  files: (id: string) => request<StoredFile[]>("GET", `/receipts/${id}/attachments`),
+  removeFile: (id: string, fileId: string) => request<void>("DELETE", `/receipts/${id}/attachments/${fileId}`),
+  // owner is "/receipts/{id}" or "/inspections/{id}"
+  upload: (owner: string, files: File[]) => {
+    const form = new FormData();
+    files.forEach((file) => form.append("files", file));
+    return request<QuoteUpload>("POST", `${owner}/attachments`, form).then((done) => {
+      if (done.rejected.length) throw new Error(done.rejected.map((r) => `${r.filename}: ${r.reason}`).join("; "));
+    });
+  },
+  fileLink: (owner: string, fileId: string) => request<{ url: string }>("GET", `${owner}/attachments/${fileId}/file`),
+  inspections: (receiptId: string) => request<Inspection[]>("GET", `/inspections?receipt_id=${receiptId}`),
+  inspectionFiles: (id: string) => request<StoredFile[]>("GET", `/inspections/${id}/attachments`),
+  inspect: (body: object) => request<Inspection>("POST", "/inspections", body),
+  reverseInspection: (id: string, reason: string) => request<Inspection>("POST", `/inspections/${id}/reverse`, { reason }),
+};
 export type OrderPolicy = { approve_every_order: boolean };
 
 export const orderApi = {
@@ -570,6 +635,9 @@ export const orderApi = {
   cancel: (id: string, reason: string) => request<OrderDetail>("POST", `/purchase-orders/${id}/cancel`, { reason }),
   close: (id: string, reason: string) => request<OrderDetail>("POST", `/purchase-orders/${id}/close`, { reason }),
   pdf: (id: string, version: number) => request<{ url: string }>("GET", `/purchase-orders/${id}/pdf?version=${version}`),
+  schedule: (id: string) => request<ScheduleRow[]>("GET", `/purchase-orders/${id}/schedule`),
+  saveSchedule: (id: string, rows: ScheduleRow[]) => request<ScheduleRow[]>("PUT", `/purchase-orders/${id}/schedule`, { rows }),
+  notices: (id: string) => request<Notice[]>("GET", `/purchase-orders/${id}/notices`),
   policy: () => request<OrderPolicy>("GET", "/settings/order-policy"),
   savePolicy: (policy: OrderPolicy) => request<OrderPolicy>("PUT", "/settings/order-policy", policy),
 };

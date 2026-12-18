@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { orderApi, type OrderDetail, type OrderDraft, type OrderRow, type OrderVersion } from "../services/api";
+import { orderApi, type Notice, type OrderDetail, type OrderDraft, type OrderRow, type OrderVersion, type ScheduleRow } from "../services/api";
+import { Balances, RECEIVED } from "./Receipts";
 
 export const ORDER_STATE: Record<string, string> = {
   draft: "Draft",
@@ -144,8 +145,9 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: string[]
   const unsentRevision = !!order?.sent_version && order.current_version !== order.sent_version;
   const canDiscard = !!order && manage && unsentRevision && ["revision_pending", "approved"].includes(order.status);
   const canRevise = !!order && manage && REVISABLE.includes(order.status);
-  const canCancel = !!order && !ENDED.includes(order.status) && (order.sent_version ? approve : manage);
-  const canClose = !!order && approve && order.status === "acknowledged";
+  const goodsIn = !!order?.receipt_status && order.receipt_status !== "none"; // then it can only be closed
+  const canCancel = !!order && !goodsIn && !ENDED.includes(order.status) && (order.sent_version ? approve : manage);
+  const canClose = !!order && approve && (order.status === "acknowledged" || (goodsIn && REVISABLE.includes(order.status)));
 
   return (
     <section>
@@ -160,6 +162,7 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: string[]
           </h2>
           <p>
             <span>{ORDER_STATE[order.status] ?? order.status}</span> · version {order.current_version}
+            {goodsIn ? ` · ${RECEIVED[order.receipt_status]}` : ""}
           </p>
           {order.email_problem && <p role="alert">The last email to the supplier could not be delivered. Tell them another way.</p>}
           {order.closed_reason && (
@@ -250,6 +253,7 @@ function Detail({ id, permissions, onBack }: { id: string; permissions: string[]
               </ul>
             </>
           )}
+          {!!order.sent_version && <Delivery order={order} canSchedule={manage && !ENDED.includes(order.status)} />}
           <h3>Versions</h3>
           <ul>
             {order.versions.map((v) => (
@@ -439,5 +443,76 @@ function DraftForm({ version, busy, onDirty, onSave }: { version: OrderVersion; 
         Save changes
       </button>
     </form>
+  );
+}
+
+const tidy = (rows: ScheduleRow[]) => rows.map((r) => ({ ...r, quantity: plain(r.quantity) })); // 50.0000 reads as 50
+
+/** What has arrived, what the supplier says is coming, and when the buyer expects it. */
+function Delivery({ order, canSchedule }: { order: OrderDetail; canSchedule: boolean }) {
+  const sent = order.versions.find((v) => v.version_no === order.sent_version)!;
+  const [rows, setRows] = useState<ScheduleRow[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const failed = (problem: unknown) => setMessage((problem as Error).message);
+    orderApi.schedule(order.id).then((found) => setRows(tidy(found)), failed);
+    orderApi.notices(order.id).then(setNotices, failed);
+  }, [order.id]);
+
+  const set = (at: number, change: Partial<ScheduleRow>) => setRows(rows.map((r, i) => (i === at ? { ...r, ...change } : r)));
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    try {
+      setRows(tidy(await orderApi.saveSchedule(order.id, rows)));
+      setMessage("Schedule saved.");
+    } catch (problem) {
+      setMessage((problem as Error).message);
+    }
+  }
+
+  return (
+    <>
+      <h3>Delivery</h3>
+      {message && <p role="status">{message}</p>}
+      {(order.balances ?? []).some((l) => Number(l.received) > 0) && <Balances lines={order.balances} />}
+      {notices.map((n) => (
+        <p key={n.id}>
+          Dispatch notice {n.challan_number}, sent {day(n.dispatched_on)}
+          {n.expected_on ? `, due ${day(n.expected_on)}` : ""}
+          {n.transporter ? ` by ${n.transporter}` : ""}: {n.lines.map((l) => `${plain(l.quantity)} ${l.unit_code ?? ""} ${l.description}`).join(", ")}
+          {n.notes ? ` · ${n.notes}` : ""}
+        </p>
+      ))}
+      <form onSubmit={save}>
+        {rows.map((r, at) => (
+          <p key={at}>
+            <select aria-label={`Due item ${at + 1}`} value={r.rfq_line_no} disabled={!canSchedule} onChange={(e) => set(at, { rfq_line_no: Number(e.target.value) })}>
+              {sent.lines.map((l) => (
+                <option key={l.rfq_line_no} value={l.rfq_line_no}>
+                  {l.description}
+                </option>
+              ))}
+            </select>{" "}
+            <input type="date" aria-label={`Due date ${at + 1}`} value={r.due_date} required disabled={!canSchedule} onChange={(e) => set(at, { due_date: e.target.value })} />{" "}
+            <input type="number" min={0} step="any" aria-label={`Due quantity ${at + 1}`} value={r.quantity} required disabled={!canSchedule} onChange={(e) => set(at, { quantity: e.target.value })} />{" "}
+            {canSchedule && (
+              <button type="button" className="link" onClick={() => setRows(rows.filter((_, i) => i !== at))}>
+                Remove
+              </button>
+            )}
+          </p>
+        ))}
+        {canSchedule && (
+          <p>
+            <button type="button" className="link" onClick={() => setRows([...rows, { rfq_line_no: sent.lines[0].rfq_line_no, due_date: "", quantity: "" }])}>
+              Add a date
+            </button>{" "}
+            <button type="submit">Save schedule</button>
+          </p>
+        )}
+      </form>
+    </>
   );
 }

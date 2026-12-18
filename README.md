@@ -115,6 +115,11 @@ An approved award makes one order per supplier. Edit it if you must (a change ne
 in the portal and accepts, rejects or asks for a change. Every sent version is kept. States, permissions and the PDF's limits:
 [docs/po-states.md](docs/po-states.md).
 
+## Receiving and quality
+
+The supplier announces a dispatch, the warehouse records goods receipts against the order, and quality accepts or rejects them. Posted
+records are reversed, never edited. States, permissions, the override and the alerts: [docs/receiving.md](docs/receiving.md).
+
 ## Test
 
     docker compose run --rm test
@@ -146,7 +151,8 @@ rebuild with `docker compose build` (for web packages also run
 ## Not built yet
 
 Validation, duplicate detection, review and correction, export, automation, MCP,
-billing and malware scanning of uploads. Goods receipts are next (see the Source-to-Pay plan). Only supplier sign-in is rate limited;
+billing and malware scanning of uploads. Returns, debit notes and a stock ledger are not built; invoice matching against orders and receipts comes later (see the
+Source-to-Pay plan). Only supplier sign-in is rate limited;
 internal sign-in and the rest of the API are not, so do not expose this to the internet.
 
 Object storage is VersityGW. The plan suggested MinIO, whose images are no

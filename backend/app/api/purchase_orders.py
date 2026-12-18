@@ -4,9 +4,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from app.api.deps import TenantContext, require
 from app.api.rfqs import guarded
+from app.schemas import deliveries as d
 from app.schemas import purchase_orders as s
 from app.schemas.requisitions import FileLink
-from app.services import approvals, po_mail
+from app.services import approvals, deliveries, po_mail
 from app.services import purchase_orders as orders
 from app.services.storage import Storage, get_storage
 
@@ -54,6 +55,21 @@ def send(order_id: uuid.UUID, background: BackgroundTasks, context: TenantContex
     return view
 
 
+@router.get("/{order_id}/schedule", response_model=list[d.ScheduleOut])
+def schedule(order_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: deliveries.schedule(context, order_id))
+
+
+@router.put("/{order_id}/schedule", response_model=list[d.ScheduleOut])
+def replace_schedule(order_id: uuid.UUID, body: d.ScheduleIn, context: TenantContext = Depends(can_manage)):
+    return guarded(lambda: deliveries.replace_schedule(context, order_id, body.model_dump()["rows"]))
+
+
+@router.get("/{order_id}/notices", response_model=list[d.NoticeOut])
+def notices(order_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: deliveries.notices(context, order_id))
+
+
 @router.get("/{order_id}/pdf", response_model=FileLink)
 def pdf(order_id: uuid.UUID, version: int | None = None, context: TenantContext = Depends(can_read),
         storage: Storage = Depends(get_storage)):
@@ -63,6 +79,8 @@ def pdf(order_id: uuid.UUID, version: int | None = None, context: TenantContext 
 def permitted(call):
     try:
         return guarded(call)
+    except orders.GoodsReceived:
+        raise HTTPException(409, "Goods have been received against this order. Close it instead.")
     except approvals.Forbidden:
         raise HTTPException(403, "Ending an order that was sent needs someone who can approve orders.")
 

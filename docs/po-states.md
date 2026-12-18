@@ -15,13 +15,13 @@ An approved award becomes one purchase order for each winning supplier. The orde
 - A submit that needs no second person goes straight from `draft` to `approved`.
 - A **revision** is a new numbered version copied from the one last sent. It goes through the same submit, approval and send. Sending it replaces the old version and clears the supplier's acceptance.
 - **Discarding** a revision that has not been sent returns the order to where it stood. The dropped version is kept, so version numbers can skip.
-- Goods may be received only against an `acknowledged` order (goods receipts arrive in a later sprint).
+- Goods may be received only against an `acknowledged` order. Once any have arrived it can be closed but not cancelled: see [receiving.md](receiving.md).
 
 ## Who may do what
 
 | Action | Permission | Roles |
 | --- | --- | --- |
-| Read | `purchase_orders.read` | owner, admin, purchase executive and manager, warehouse executive, accounts, finance approver, auditor |
+| Read | `purchase_orders.read` | owner, admin, purchase executive and manager, accounts, finance approver, auditor |
 | Create, edit, submit, send, revise | `purchase_orders.manage` | owner, admin, purchase executive and manager |
 | Cancel an order never sent | `purchase_orders.manage` | as above |
 | Approve, cancel or close a sent order | `purchase_orders.approve` | owner, admin, purchase manager, finance approver |

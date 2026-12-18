@@ -9,7 +9,7 @@ from app.services.files import MAX_FILE_BYTES, MAX_FILES
 DEFAULT_LIMIT = 1024 * 1024
 UPLOAD_LIMIT = MAX_FILES * MAX_FILE_BYTES + DEFAULT_LIMIT
 TOO_LARGE = "The request is too large."
-UPLOAD_PATHS = re.compile(r"^/api/v1/(documents|(requisitions|rfqs)/[0-9a-f-]{36}/attachments)$")
+UPLOAD_PATHS = re.compile(r"^/api/v1/(documents|(requisitions|rfqs|receipts|inspections)/[0-9a-f-]{36}/attachments)$")
 # A supplier uploads its quote file with its own kind of session.
 PORTAL_UPLOAD_PATHS = re.compile(r"^/api/v1/portal/rfqs/[0-9a-f-]{36}/quote/attachments$")
 SESSION_COOKIE = b"docuflow_session="
