@@ -27,7 +27,7 @@ class PortalContext:
 HEADER = (
     "SELECT r.id, r.number, r.title, CASE WHEN r.status IN ('evaluation', 'awarded') THEN 'closed' ELSE r.status END AS status, r.deadline, r.specification, r.delivery_terms, r.payment_terms, "
     "(i.status <> 'declined' AND ((r.status = 'published' AND r.deadline > now()) "
-    "OR (r.status IN ('published', 'closed') AND i.revision_until > now()))) AS accepting, i.status AS invitation_status "
+    "OR (r.status IN ('published', 'closed') AND i.revision_until > now()))) AS accepting, i.status AS invitation_status, i.outcome "
     "FROM rfqs r JOIN rfq_supplier_invitations i ON i.tenant_id = r.tenant_id AND i.rfq_id = r.id "
     "WHERE r.tenant_id = :t AND i.supplier_id = :s"
 )
@@ -42,6 +42,7 @@ def _item(context: PortalContext, row) -> dict:
         "deadline": row.deadline,
         "accepting": bool(row.accepting),
         "invitation_status": row.invitation_status,
+        "outcome": row.outcome,
         "buyer_name": context.buyer_name,
     }
 

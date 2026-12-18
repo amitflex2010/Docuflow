@@ -1,11 +1,11 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
 from app.api.deps import TenantContext, require
 from app.schemas import approvals as s
-from app.services import approvals, comments
+from app.services import approvals, comments, rfq_mail
 from app.services.masters import Missing
 
 router = APIRouter(prefix="/api/v1", tags=["approvals"])
@@ -22,10 +22,11 @@ def decide(
     task_id: uuid.UUID,
     action: Literal["approve", "reject", "return"],
     body: s.Decision,
+    background: BackgroundTasks,
     context: TenantContext = Depends(require("approvals.read")),
 ):
     try:
-        approvals.decide(context, task_id, action, body.reason)
+        deliveries = approvals.decide(context, task_id, action, body.reason)
     except approvals.NotFound:
         raise HTTPException(404, "Task not found.")
     except approvals.Forbidden:
@@ -34,6 +35,10 @@ def decide(
         raise HTTPException(409, "This has already been decided or is no longer waiting.")
     except approvals.ReasonRequired:
         raise HTTPException(422, "Give a reason.")
+    except approvals.Refused as error:
+        raise HTTPException(409, error.message)
+    if deliveries:
+        background.add_task(rfq_mail.send_outcomes, context.tenant_id, deliveries)
     return {"detail": "Done."}
 
 

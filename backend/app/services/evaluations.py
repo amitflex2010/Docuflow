@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import delete, func, select, update
 
 from app.api.deps import TenantContext
-from app.models.tables import AuditLog, EvaluationCriterion, QuoteEvaluation, RfqInvitation, SupplierQuote, SupplierQuoteVersion
+from app.models.tables import AuditLog, EvaluationCriterion, QuoteEvaluation, RfqInvitation, SupplierAward, SupplierQuote, SupplierQuoteVersion
 from app.services import rfqs, scoring
 
 # The states in which the buyer may see quotes: the request has closed.
@@ -61,7 +61,7 @@ def start(context: TenantContext, rfq_id: uuid.UUID) -> dict:
 def reopen(context: TenantContext, rfq_id: uuid.UUID, reason: str) -> dict:
     """Back to closed, for example to let a supplier revise. The next evaluation is a new one."""
     rfq = rfqs.find(context, rfq_id, lock=True)
-    if rfq.status != "evaluation":
+    if rfq.status != "evaluation" or live_award(context, rfq_id):
         raise rfqs.WrongState
     evaluation = active(context, rfq_id, lock=True)
     if evaluation is not None:
@@ -106,7 +106,7 @@ def replace_criteria(context: TenantContext, rows: list[dict]) -> list[dict]:
 def set_score(context: TenantContext, rfq_id: uuid.UUID, supplier_id: uuid.UUID, key: str, value: int, note: str | None) -> None:
     rfq = rfqs.find(context, rfq_id, lock=True)
     evaluation = active(context, rfq_id, lock=True)
-    if rfq.status != "evaluation" or evaluation is None:
+    if rfq.status != "evaluation" or evaluation is None or live_award(context, rfq_id):
         raise rfqs.WrongState
     if str(supplier_id) not in evaluation.versions:
         raise rfqs.Invalid("That supplier's quote is not part of this evaluation.")
@@ -119,3 +119,14 @@ def set_score(context: TenantContext, rfq_id: uuid.UUID, supplier_id: uuid.UUID,
     rfqs._audit(context, "rfq.scored", rfq, supplier_id=str(supplier_id), key=key, score=value,
                 previous=None if before is None else before["score"])
     context.db.commit()
+
+
+def live_award(context: TenantContext, rfq_id: uuid.UUID) -> bool:
+    """Is a recommendation waiting for a decision, or already approved?"""
+    found = context.db.scalar(
+        select(SupplierAward.id).where(
+            SupplierAward.tenant_id == context.tenant_id, SupplierAward.rfq_id == rfq_id,
+            SupplierAward.status.in_(("pending", "approved")),
+        )
+    )
+    return found is not None

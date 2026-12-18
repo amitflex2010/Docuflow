@@ -3,8 +3,8 @@ import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Response, UploadFile
 
 from app.api.deps import TenantContext, require
-from app.schemas import clarifications as cs, comparison as cmp, quotes as qs, requisitions as req_schemas, rfqs as s
-from app.services import clarifications, comparison, evaluations, files, masters, quote_review, rfq_attachments, rfq_mail, rfqs
+from app.schemas import awards as aw, clarifications as cs, comparison as cmp, quotes as qs, requisitions as req_schemas, rfqs as s
+from app.services import approvals, awards, clarifications, comparison, evaluations, files, masters, quote_review, rfq_attachments, rfq_mail, rfqs
 from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1", tags=["rfqs"])
@@ -136,6 +136,19 @@ def reopen_evaluation(rfq_id: uuid.UUID, body: s.ReasonIn, context: TenantContex
 @router.put("/rfqs/{rfq_id}/evaluation/scores", status_code=204)
 def score_by_hand(rfq_id: uuid.UUID, body: cmp.ScoreIn, context: TenantContext = Depends(can_manage)):
     guarded(lambda: evaluations.set_score(context, rfq_id, body.supplier_id, body.key, body.score, body.note))
+
+
+@router.post("/rfqs/{rfq_id}/recommend-award", status_code=201, response_model=aw.AwardOut)
+def recommend_award(rfq_id: uuid.UUID, body: aw.RecommendIn, context: TenantContext = Depends(require("awards.recommend"))):
+    try:
+        return guarded(lambda: awards.recommend(context, rfq_id, body.model_dump()))
+    except approvals.NoApprover:
+        raise HTTPException(409, "Nobody else can approve this award. Give another person a role that can approve it.")
+
+
+@router.get("/rfqs/{rfq_id}/awards", response_model=list[aw.AwardOut])
+def award_history(rfq_id: uuid.UUID, context: TenantContext = Depends(can_read)):
+    return guarded(lambda: awards.history(context, rfq_id))
 
 
 @router.get("/rfqs/{rfq_id}/comparison", response_model=cmp.ComparisonOut)

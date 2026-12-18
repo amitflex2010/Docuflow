@@ -1,7 +1,7 @@
 """The submitted quotes of a closed RFQ side by side. During an evaluation, exactly the versions it pinned."""
 import uuid
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -11,7 +11,14 @@ from app.models.tables import Requisition, Supplier, SupplierQuote, SupplierQuot
 from app.services import comparison_math as math, evaluations, quote_review, rfqs, scoring
 
 
+def today() -> date:
+    """Validity and delivery are calendar questions, asked in India where these buyers are."""
+    return datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
 def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
+    from app.services import awards  # awards is built on this comparison
+
     rfq = rfqs.find(context, rfq_id)
     if rfq.status not in evaluations.OPENED:
         raise quote_review.Sealed
@@ -28,8 +35,7 @@ def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
     needed_by = context.db.scalar(
         select(Requisition.needed_by).where(Requisition.tenant_id == context.tenant_id, Requisition.id == rfq.requisition_id)
     )
-    # Validity and delivery are calendar questions, asked in India where these buyers are.
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    now, previous = today(), awards.last_prices(context, rfq_id)
     quotes, by_line = [], {line.line_no: {} for line in rfq_lines}
     for version, supplier_id, name in found:
         lines = context.db.scalars(
@@ -42,10 +48,10 @@ def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
                 offers[line.rfq_line_no] = math.offer(line, rfq_line)
         full, flags = math.coverage(offers, rfq_lines)
         days = max([version.delivery_days, *(o.delivery_days for o in offers.values() if o.amount is not None and o.delivery_days is not None)])
-        expired = version.valid_until < today
+        expired = version.valid_until < now
         if expired:
             flags.append(math.flag("validity_expired", None, f"The prices were valid until {version.valid_until:%d %b %Y}."))
-        if needed_by is not None and today + timedelta(days=days) > needed_by:
+        if needed_by is not None and now + timedelta(days=days) > needed_by:
             flags.append(math.flag("late_delivery", None, f"Delivery in {days} days is after the date needed, {needed_by:%d %b %Y}."))
         quotes.append({
             "supplier_id": supplier_id, "supplier_name": name, "version_id": version.id, "version_no": version.version_no,
@@ -68,7 +74,7 @@ def view(context: TenantContext, rfq_id: uuid.UUID) -> dict:
         math.mark_lowest([o for supplier, o in by_line[line.line_no].items() if supplier not in expired])
         lines.append({
             "line_no": line.line_no, "description": line.description, "requested_quantity": line.quantity, "unit_code": line.unit_code,
-            "specification": line.specification, "last_awarded": None,
+            "specification": line.specification, "last_awarded": previous.get(line.line_no),
             "offers": {str(q["supplier_id"]): _out(by_line[line.line_no].get(q["supplier_id"])) for q in quotes},
         })
     return {

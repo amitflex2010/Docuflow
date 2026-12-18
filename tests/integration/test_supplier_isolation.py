@@ -39,7 +39,7 @@ def test_supplier_role_cannot_read_any_internal_table(supplier_engine, migrated)
 EXPECTED = {
     ("rfqs", "SELECT"): {"id", "tenant_id", "number", "title", "specification", "delivery_terms", "payment_terms", "deadline", "status", "published_at", "closed_at"},
     ("rfq_lines", "SELECT"): {"id", "tenant_id", "rfq_id", "line_no", "description", "quantity", "unit_code", "specification"},
-    ("rfq_supplier_invitations", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "status", "invited_at", "viewed_at", "revision_until"},
+    ("rfq_supplier_invitations", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "status", "invited_at", "viewed_at", "revision_until", "outcome"},
     ("rfq_supplier_invitations", "UPDATE"): {"status", "viewed_at"},
     ("rfq_attachments", "SELECT"): {"id", "tenant_id", "rfq_id", "filename", "content_type", "size_bytes", "storage_key"},
     ("supplier_quotes", "SELECT"): {"id", "tenant_id", "rfq_id", "supplier_id", "created_at"},

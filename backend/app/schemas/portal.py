@@ -34,6 +34,7 @@ class PortalRfqItem(BaseModel):
     deadline: datetime | None
     accepting: bool
     invitation_status: str
+    outcome: str | None  # "selected" or "not_selected", once an award is approved
     buyer_name: str
 
 

@@ -20,6 +20,9 @@ PERMISSIONS = frozenset(
         "approvals.read",
         "rfqs.read",
         "rfqs.manage",
+        "awards.recommend",
+        "awards.approve",
+        "awards.approve_high",
     }
 )
 
@@ -37,12 +40,12 @@ SYSTEM_ROLES: dict[str, set[str]] = {
     "requester": {"members.read"} | _REQUESTER,
     "department_head": {"members.read", "requisitions.approve", "approvals.read"} | _REQUESTER,
     "purchase_executive": {"members.read"} | _PURCHASING,
-    "purchase_manager": {"members.read", "requisitions.approve", "approvals.read"} | _PURCHASING,
+    "purchase_manager": {"members.read", "requisitions.approve", "approvals.read", "awards.recommend", "awards.approve"} | _PURCHASING,
     "warehouse_executive": {"members.read"} | _READ_MASTERS,
     "qc_executive": {"members.read"} | _READ_MASTERS,
     "accounts_executive": {"members.read"} | _DOCUMENTS | _READ_MASTERS,
     "accounts_manager": {"members.read"} | _DOCUMENTS | _READ_MASTERS,
-    "finance_approver": {"members.read", "documents.read"} | _READ_MASTERS,
+    "finance_approver": {"members.read", "documents.read", "rfqs.read", "approvals.read", "awards.approve", "awards.approve_high"} | _READ_MASTERS,
     "authorized_payer": {"members.read"} | _READ_MASTERS,
     "auditor": {"members.read", "documents.read", "audit.read", "requisitions.read_all", "rfqs.read"} | _READ_MASTERS,
 }

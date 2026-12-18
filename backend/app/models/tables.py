@@ -432,6 +432,7 @@ class RfqInvitation(Base):
     reminded_at: Mapped[datetime | None]
     revision_until: Mapped[datetime | None]
     revision_reason: Mapped[str | None]
+    outcome: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -468,6 +469,41 @@ class EvaluationCriterion(Base):
     kind: Mapped[str]
     weight: Mapped[int]
     position: Mapped[int]
+
+
+class SupplierAward(Base):
+    __tablename__ = "supplier_awards"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    rfq_id: Mapped[uuid.UUID]
+    evaluation_id: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    justification: Mapped[str]
+    override_reason: Mapped[str | None]
+    total: Mapped[Decimal]
+    required_permission: Mapped[str]
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    recommended_by: Mapped[uuid.UUID | None]
+    decided_by: Mapped[uuid.UUID | None]
+    decided_at: Mapped[datetime | None]
+    decision_reason: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SupplierAwardLine(Base):
+    __tablename__ = "supplier_award_lines"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    award_id: Mapped[uuid.UUID]
+    rfq_line_no: Mapped[int]
+    supplier_id: Mapped[uuid.UUID]
+    version_id: Mapped[uuid.UUID]
+    quantity: Mapped[Decimal]
+    unit_code: Mapped[str | None]
+    unit_price: Mapped[Decimal]
+    discount_pct: Mapped[Decimal]
+    tax_rate: Mapped[Decimal]
+    amount: Mapped[Decimal]
 
 
 class RfqAttachment(Base):

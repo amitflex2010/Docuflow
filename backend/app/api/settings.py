@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends
 
 from app.api.deps import TenantContext, require
+from app.schemas.awards import AwardPolicy
 from app.schemas.comparison import CriteriaIn, Criterion
 from app.schemas.settings import SettingsIn, SettingsOut
-from app.services import evaluations, settings as org_settings
+from app.services import awards, evaluations, settings as org_settings
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -26,3 +27,13 @@ def read_criteria(context: TenantContext = Depends(require("rfqs.read"))):
 @router.put("/evaluation-criteria", response_model=list[Criterion])
 def replace_criteria(body: CriteriaIn, context: TenantContext = Depends(require("settings.manage"))):
     return evaluations.replace_criteria(context, [c.model_dump() for c in body.criteria])
+
+
+@router.get("/award-policy", response_model=AwardPolicy)
+def read_award_policy(context: TenantContext = Depends(require("settings.manage"))):
+    return awards.read_policy(context)
+
+
+@router.put("/award-policy", response_model=AwardPolicy)
+def replace_award_policy(body: AwardPolicy, context: TenantContext = Depends(require("settings.manage"))):
+    return awards.replace_policy(context, body.model_dump())
