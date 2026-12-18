@@ -15,14 +15,14 @@
 
 - A posted receipt is never edited. Reverse it with a reason and enter it again.
 - A receipt with a posted inspection cannot be reversed; reverse the inspection first.
-- Receiving more than the balance needs `receipts.override` and a reason, from someone other than whoever entered the receipt.
+- Receiving more than the balance needs `receipts.override` and a reason, from someone who neither entered nor changed the receipt.
 - Challans and photographs can be added to a draft or posted receipt. They can be removed only while it is a draft.
 
 ## Inspections
 
 - Accepted + rejected + held must equal the quantity inspected, and a rejection needs a reason.
 - A held quantity is decided by a later inspection.
-- Whoever entered or posted the receipt cannot inspect it. Owners and admins are no exception.
+- Whoever entered, changed or posted the receipt cannot inspect it. Owners and admins are no exception.
 - Evidence can be added to a posted inspection and never removed.
 - Conditional acceptance is not offered.
 

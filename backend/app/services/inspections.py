@@ -38,7 +38,7 @@ def create(context: TenantContext, values: dict) -> dict:
     _, receipt = receipts.locked(context, values["receipt_id"])
     if receipt.status != "posted":
         raise rfqs.WrongState
-    if context.user_id in (receipt.created_by, receipt.posted_by):
+    if context.user_id in {receipt.posted_by, *receipts.entered_by(context, receipt)}:
         raise approvals.Forbidden
     open_lines = {line["rfq_line_no"]: line["undecided"] for line in receipts.view(context, receipt.id)["lines"]}
     numbers = [line["rfq_line_no"] for line in values["lines"]]

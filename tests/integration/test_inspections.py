@@ -76,6 +76,19 @@ def test_whoever_entered_or_posted_the_receipt_cannot_inspect_it(world):
     assert inspect(world, made, 10, 10, who="owner").status_code == 403
 
 
+def test_whoever_changed_a_draft_counts_as_having_entered_it(world):
+    view, line, _ = warehouse(world)
+    made = draft(world, view, 10).json()
+    over = float(line["quantity"]) + 5
+    world.team["as"]("owner")
+    changed = {"received_on": "2026-01-05", "challan_number": "DC-1", "notes": None,
+               "lines": [{"rfq_line_no": line["rfq_line_no"], "quantity": str(over)}]}
+    assert world.client.put(f"/api/v1/receipts/{made['id']}", json=changed).status_code == 200
+    assert post(world, made, who="owner", reason="Mine now.").status_code == 403  # raised it, so cannot also approve it
+    assert post(world, made, who="buyer", reason="Keep it.").status_code == 200
+    assert inspect(world, made, 10, 10, who="owner").status_code == 403
+
+
 def test_only_posted_receipts_are_inspected(world):
     view, _, _ = warehouse(world)
     set_roles(world, "head", "qc_executive")

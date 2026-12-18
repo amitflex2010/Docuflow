@@ -45,6 +45,14 @@ def lines_of(context: TenantContext, receipt_id: uuid.UUID) -> list[GoodsReceipt
         .order_by(GoodsReceiptLine.rfq_line_no)))
 
 
+def entered_by(context: TenantContext, receipt: GoodsReceipt) -> set:
+    """Whoever wrote the draft or changed it: each of them had a say in the quantities."""
+    changers = context.db.scalars(select(AuditLog.user_id).where(
+        AuditLog.tenant_id == context.tenant_id, AuditLog.action == "receipt.changed",
+        AuditLog.detail["id"].astext == str(receipt.id)))
+    return {receipt.created_by, *changers}
+
+
 def view(context: TenantContext, receipt_id: uuid.UUID) -> dict:
     receipt = _find(context, receipt_id)
     number, supplier = context.db.execute(
@@ -162,7 +170,7 @@ def post(context: TenantContext, receipt_id: uuid.UUID, override_reason: str | N
     over = any(line.quantity > balances[line.rfq_line_no]["balance"] for line in lines)
     if over:
         # More than was ordered is someone else's call, never that of whoever entered it.
-        if "receipts.override" not in context.permissions or receipt.created_by == context.user_id:
+        if "receipts.override" not in context.permissions or context.user_id in entered_by(context, receipt):
             raise approvals.Forbidden
         if not override_reason:
             raise rfqs.Invalid("This is more than the order's balance. Say why it is being kept.")
