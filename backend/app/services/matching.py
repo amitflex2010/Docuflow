@@ -2,18 +2,78 @@
 claims what the earlier ones left. The order row is locked by whoever calls: order first, then document."""
 import hashlib
 import json
+import uuid
 from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, select
 
 from app.api.deps import TenantContext
+from app.core import queue
 from app.models.tables import (
-    Document, GoodsReceipt, GoodsReceiptLine, Invoice, Item, MatchException, MatchResult, PoAcknowledgement,
-    PurchaseOrder, RfqLine, Supplier,
+    AuditLog, Document, GoodsReceipt, GoodsReceiptLine, Invoice, Item, MatchException, MatchExplanation, MatchResult,
+    PoAcknowledgement, PurchaseOrder, RfqLine, Supplier,
 )
+from app.processing import match_explain
 from app.processing import matching as engine
-from app.services import invoice_review, match_policy, purchase_orders
+from app.services import explanations, invoice_review, match_policy, purchase_orders
+
+# Each is a paid model call.
+EXPLANATIONS_PER_INVOICE = 5
+
+
+class Unmatched(Exception):
+    pass
+
+
+class Limit(Exception):
+    pass
+
+
+def _digest(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def _explanations(context: TenantContext, document_id) -> list[MatchExplanation]:
+    query = select(MatchExplanation).where(
+        MatchExplanation.tenant_id == context.tenant_id, MatchExplanation.document_id == document_id)
+    return list(context.db.scalars(query.order_by(MatchExplanation.created_at.desc())))
+
+
+def request_explanation(context: TenantContext, document_id) -> bool:
+    """Queue one, unless these figures are already explained or waiting. False if there is no such document."""
+    where = (Document.tenant_id == context.tenant_id, Document.id == document_id)
+    document = context.db.scalar(select(Document).where(*where).with_for_update())  # two clicks make one paid call
+    if document is None:
+        return False
+    if not document.match_status:
+        raise Unmatched
+    fields = match_explain.payload(latest(context, document_id).snapshot)
+    digest = _digest(fields)
+    rows = _explanations(context, document_id)
+    found = next((r for r in rows if r.payload_hash == digest and r.status != "failed"), None)
+    if found is None:
+        if len(rows) >= EXPLANATIONS_PER_INVOICE:
+            raise Limit
+        found = MatchExplanation(id=uuid.uuid4(), tenant_id=context.tenant_id, document_id=document_id, payload=fields,
+                                 payload_hash=digest, created_by=context.user_id)
+        context.db.add(found)
+        context.db.add(AuditLog(tenant_id=context.tenant_id, user_id=context.user_id, action="invoice.explanation_requested",
+                                detail={"document_id": str(document_id)}))
+    elif not explanations._lost(found):
+        context.db.commit()
+        return True
+    row_id = found.id
+    context.db.commit()
+    queue.enqueue_match_explanation(context.tenant_id, row_id)
+    return True
+
+
+def _explanation(context: TenantContext, document_id) -> dict | None:
+    """The one that describes the figures as they are now."""
+    digest = _digest(match_explain.payload(latest(context, document_id).snapshot))
+    row = next((r for r in _explanations(context, document_id) if r.payload_hash == digest), None)
+    return None if row is None else {"status": row.status, "statements": row.statements, "error": row.error}
 
 
 def _order(context: TenantContext, order_id, lock: bool = False) -> PurchaseOrder:
@@ -131,7 +191,7 @@ def rematch(context: TenantContext, order_id) -> None:
         compared = {name: values[name] for name in ("supplier_name", "supplier_gstin", "invoice_number", "total")}
         snapshot = _plain({"policy_version": policy["version"], "order_version": version_no, "invoice": compared,
                            "items": items, "pairs": pairs, **facts, "differences": differences})
-        digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+        digest = _digest(snapshot)
         last = latest(context, document.id)
         if last is None or last.input_hash != digest or last.status != status:
             context.db.add(MatchResult(
@@ -157,14 +217,15 @@ def view(context: TenantContext, document: Document) -> dict | None:
     order = _order(context, document.order_id)
     _, lines, _ = _facts(context, order, match_policy.read(context))
     invoice = context.db.scalar(select(Invoice).where(Invoice.tenant_id == context.tenant_id, Invoice.document_id == document.id))
-    status, matched_at, found = None, None, []
+    status, matched_at, found, explanation = None, None, [], None
     if document.match_status:
         result = latest(context, document.id)
         status, matched_at = result.status, result.created_at
         found = [row for row in _exceptions(context, document.id).values() if row.status != "closed"]
+        explanation = _explanation(context, document.id)
     keys = ("id", "type", "line", "message", "acceptable", "team", "status", "decided_note")
     return {
-        "status": status, "matched_at": matched_at,
+        "status": status, "matched_at": matched_at, "explanation": explanation,
         "order_lines": [{"line_no": number, "description": line["description"], "unit": line["unit"],
                          "quantity": line["ordered"], "price": line["price"]} for number, line in lines.items()],
         "pairs": engine.pair(invoice_review.items_of(context, invoice), lines),

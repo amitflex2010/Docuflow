@@ -158,7 +158,19 @@ class ExceptionOut(Model):
     decided_note: str | None
 
 
+class StatementOut(Model):
+    text: str
+    cites: list[str]
+
+
+class ExplanationOut(Model):
+    status: str
+    statements: list[StatementOut]
+    error: str | None
+
+
 class MatchOut(Model):
+    explanation: ExplanationOut | None
     status: str | None
     matched_at: datetime | None
     order_lines: list[OrderLineOut]

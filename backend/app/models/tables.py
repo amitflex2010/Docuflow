@@ -251,6 +251,30 @@ class ExceptionNote(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
 
 
+class MatchExplanation(Base):
+    __tablename__ = "match_explanations"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    document_id: Mapped[uuid.UUID]
+    payload: Mapped[dict] = mapped_column(JSONB)
+    payload_hash: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="queued")
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    statements: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    dropped: Mapped[int] = mapped_column(server_default="0")
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+    model: Mapped[str | None]
+    prompt_version: Mapped[str | None]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    duration_ms: Mapped[int | None]
+    error: Mapped[str | None]
+    locked_until: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class EmailToken(Base):
     """A single-use emailed link (password reset, invitation). Reached only by token."""
 

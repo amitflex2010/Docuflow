@@ -6,7 +6,7 @@ from app.api.deps import TenantContext, require
 from app.schemas.documents import (
     ConfirmIn, DocumentDetail, DocumentOut, FileLink, InvoiceIn, OrderChoice, RejectIn, UploadResult,
 )
-from app.services import documents, files, invoice_review
+from app.services import documents, files, invoice_review, matching
 from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
@@ -85,6 +85,16 @@ def confirm(document_id: uuid.UUID, body: ConfirmIn, context: TenantContext = De
 @router.post("/{document_id}/match", response_model=DocumentDetail)
 def match_again(document_id: uuid.UUID, context: TenantContext = Depends(can_review)):
     return _review(context, document_id, lambda: invoice_review.match_again(context, document_id))
+
+
+@router.post("/{document_id}/match/explanation", status_code=202, response_model=DocumentDetail)
+def explain_match(document_id: uuid.UUID, context: TenantContext = Depends(can_review)):
+    try:
+        return _review(context, document_id, lambda: matching.request_explanation(context, document_id))
+    except matching.Unmatched:
+        raise HTTPException(409, "Only a confirmed, matched invoice can be explained.")
+    except matching.Limit:
+        raise HTTPException(422, "This invoice has been explained as many times as it can be.")
 
 
 @router.post("/{document_id}/reject", response_model=DocumentDetail)
